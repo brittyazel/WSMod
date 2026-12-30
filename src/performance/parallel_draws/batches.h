@@ -1,10 +1,11 @@
 // batches - the render queue's batches, noted while the runner runs instead of drawn, and drawn when asked
 //
 // The render queue's runner (FUN_1407c2170, build 16042) groups consecutive items with the same handler into batches
-// and calls the handler's draw once for each. This hooks the draws of the six handlers seen in the recorded passes:
-// between wsmod_batches_note_begin and wsmod_batches_note_end, on that thread, each batch is only noted, with a copy of
-// its items (the runner reuses their array). A draw is given the batch before it (its `previous`) to skip what that has
-// set.
+// and calls the handler's draw once for each. The game has seven handlers with a draw: five of the model renderer's and
+// two of the buildings'. This hooks the draws of all but one, the box around a building (FUN_1402d2cb0), which is only
+// ever put in pass 3, and that pass is not recorded. Between wsmod_batches_note_begin and wsmod_batches_note_end, on
+// that thread, each batch is only noted, with a copy of its items (the runner reuses their array). A draw is given the
+// batch before it (its `previous`) to skip what that has set.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -47,15 +48,6 @@ typedef struct {
 ///
 /// @param hooks  The feature's hook list.
 void wsmod_batches_install(WSModHookList* hooks);
-
-/// Call before noting a pass: a batch of a handler that is not hooked would be drawn at once, inside the runner, ahead
-/// of every noted one. The first such handler is logged.
-///
-/// @param queue  The render queue.
-/// @param pass   The pass the runner is asked for.
-/// @param mask   The mask it is asked for.
-/// @return True if every batch will be noted; false for an unknown handler or a pass outside 0-6.
-[[nodiscard]] bool wsmod_batches_handlers_known(const uint8_t* queue, int32_t pass, uint32_t mask);
 
 /// Call to forget the batches noted before and note those this thread's runner draws from now on. (With no memory to
 /// note one, those noted so far and all that follow are drawn, in the runner's order.)

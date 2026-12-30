@@ -31,14 +31,14 @@ void wsmod_pass_pieces_add(WSModPassPieces* pieces, const uint32_t site, const i
     }
     const uint64_t calls = pieces->calls;
     const uint64_t recorded = calls - pieces->unrecorded;
-    const int64_t known = pieces->check_ticks + pieces->runner_ticks + pieces->here_ticks + pieces->fork_ticks;
-    wsmod_log("parallel_draws: pass %d from 0x%x, a call (%.0f calls/s, %llu drawn as before): %.3f ms; checking its "
-              "handlers %.3f, the game's runner %.3f (%.0f batches of %.0f items noted) of which its sort %.3f (in "
+    const int64_t known = pieces->runner_ticks + pieces->here_ticks + pieces->fork_ticks;
+    wsmod_log("parallel_draws: pass %d from 0x%x, a call (%.0f calls/s, %llu drawn as before): %.3f ms; the "
+              "game's runner %.3f (%.0f batches of %.0f items noted) of which its sort %.3f (in "
               "%.0f%% of calls), batches drawn here %.3f "
               "(%.0f batches, %.0f items), recorded and played back %.3f, the rest %.3f", pass, site,
               (double)calls * 1000.0 / (double)(elapsed_ms ? elapsed_ms : 1),
               (unsigned long long)pieces->unrecorded, ms_a_call(pieces->total_ticks, calls),
-              ms_a_call(pieces->check_ticks, calls), ms_a_call(pieces->runner_ticks, calls),
+              ms_a_call(pieces->runner_ticks, calls),
               recorded ? (double)pieces->batches / (double)recorded : 0.0,
               recorded ? (double)pieces->items / (double)recorded : 0.0, ms_a_call(pieces->sort_ticks, calls),
               100.0 * (double)pieces->sorts / (double)calls,

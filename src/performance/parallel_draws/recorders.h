@@ -22,6 +22,7 @@
 #ifndef WSMOD_PARALLEL_DRAWS_RECORDERS_H
 #define WSMOD_PARALLEL_DRAWS_RECORDERS_H
 
+#include "lock_cost.h"
 #include "options.h"
 #include "renderer_copy.h"
 #include "router.h"
@@ -60,6 +61,7 @@ typedef struct {
     size_t recorders; ///< The recorders that recorded them.
     bool streamed; ///< Played back as recorded: the main thread recorded none.
     uint32_t failures; ///< Constants the copies could not hand out.
+    WSModLockCost turns; ///< The draws that had to be made one at a time (wsmod_recorders_take_turn).
     int64_t start; ///< When the fork began,
     int64_t forked; ///< when the state was read and the calls shared out,
     /// when every command list was finished (played back as recorded: when the main thread found the last one done),
@@ -118,10 +120,12 @@ typedef struct {
 /// @return Its index (from 1), or -1 for any other thread.
 [[nodiscard]] int wsmod_recorders_thread_index();
 
-/// Call to take, while drawing noted calls, a lock that several recorders want. The thread that renders does the work
-/// the recording threads hand over while it waits: one of them may hold the lock and wait for that work.
-///
-/// @param lock  The lock, taken exclusively; the caller releases it.
-void wsmod_recorders_take_lock(SRWLOCK* lock);
+/// Call, while drawing noted calls, before a draw that no other recorder may make at the same time, and wait for the
+/// turn. The thread that renders does the work the recording threads hand over while it waits: the one whose turn it is
+/// may wait for that work.
+void wsmod_recorders_take_turn();
+
+/// Call after that draw.
+void wsmod_recorders_end_turn();
 
 #endif

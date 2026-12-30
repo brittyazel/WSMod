@@ -12,7 +12,7 @@
 //                                     copy must never make: logged if one is), and 4-25 (the factories), which always
 //                                     run on the game's renderer (wsmod_renderer_copy_game_only)
 //   +0x2190/+0x2198  render targets   stacks of nodes linked through the renderer that a copy shares with the game's:
-//                                     a push or pop on a copy corrupts the game's (render_queue keeps the batches that
+//                                     a push or pop on a copy corrupts the game's (recordable keeps the batches that
 //                                     would on the thread that renders)
 //   +0x0008-+0x18c0  the base class   copied, as is; the draws read it. Within it:
 //     +0x0018-+0x0038  its lock       zeroed: the copy's own, free

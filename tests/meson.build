@@ -112,6 +112,8 @@ host_tests = [
      files(src / 'performance/parallel_draws/effect.c')],
     ['parallel_draws/left_loads', 'performance/parallel_draws/test_left_loads.c',
      files(src / 'performance/parallel_draws/left_loads.c')],
+    ['parallel_draws/lock_cost', 'performance/parallel_draws/test_lock_cost.c',
+     files(src / 'performance/parallel_draws/lock_cost.c')],
     ['parallel_draws/offscreen', 'performance/parallel_draws/test_offscreen.c',
      files(src / 'performance/parallel_draws/offscreen.c')],
     ['parallel_draws/options', 'performance/parallel_draws/test_options.c',

@@ -165,9 +165,7 @@ static const WSModRouter* g_router;
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static atomic_ulong g_owner; ///< The thread that holds g_lock, or 0.
 static uint32_t g_depth; ///< How many times it has taken it (only that thread reads or writes it).
-static atomic_ullong g_taken;
-static atomic_ullong g_waited;
-static atomic_llong g_wait_ticks;
+static WSModLockCounts g_counts;
 
 /// Takes the lock while threads record, on the thread that renders or a recording thread, unless there is nothing to
 /// make; again (one level deeper) when this thread holds it already.
@@ -189,10 +187,9 @@ static bool enter(const bool settled) {
     if (!TryAcquireSRWLockExclusive(&g_lock)) {
         const int64_t before = wsmod_clock_ticks();
         AcquireSRWLockExclusive(&g_lock);
-        atomic_fetch_add_explicit(&g_waited, 1, memory_order_relaxed);
-        atomic_fetch_add_explicit(&g_wait_ticks, wsmod_clock_ticks() - before, memory_order_relaxed);
+        wsmod_lock_counts_waited(&g_counts, wsmod_clock_ticks() - before);
     }
-    atomic_fetch_add_explicit(&g_taken, 1, memory_order_relaxed);
+    wsmod_lock_counts_took(&g_counts, true);
     atomic_store_explicit(&g_owner, self, memory_order_relaxed);
     g_depth = 1;
     return true;
@@ -212,12 +209,9 @@ static void leave(const bool entered) {
     }
 }
 
-/// Swaps each counter for 0; `shared` is always 0, as this lock is only taken exclusive.
-void wsmod_game_locks_take_cost(WSModLockCost* out) {
-    out->shared = 0;
-    out->taken = atomic_exchange_explicit(&g_taken, 0, memory_order_relaxed);
-    out->waited = atomic_exchange_explicit(&g_waited, 0, memory_order_relaxed);
-    out->wait_ticks = atomic_exchange_explicit(&g_wait_ticks, 0, memory_order_relaxed);
+/// Takes the counts; `shared` is always 0, as this lock is only taken exclusive.
+WSModLockCost wsmod_game_locks_take_cost() {
+    return wsmod_lock_counts_take(&g_counts);
 }
 
 /// Notes the calling thread as the one that renders when turned on, then sets the flag.

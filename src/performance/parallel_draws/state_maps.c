@@ -17,7 +17,6 @@
 
 #include <windows.h>
 
-#include <stdatomic.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -34,10 +33,7 @@ static StateFlush* g_real_state_flush;
 
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static bool g_counting;
-static atomic_ullong g_taken;
-static atomic_ullong g_shared;
-static atomic_ullong g_waited;
-static atomic_llong g_wait_ticks;
+static WSModLockCounts g_counts;
 
 /// Takes the lock, shared or exclusive, counting the waits when g_counting.
 ///
@@ -61,10 +57,9 @@ static void take_lock(const bool exclusive) {
         else {
             AcquireSRWLockShared(&g_lock);
         }
-        atomic_fetch_add_explicit(&g_waited, 1, memory_order_relaxed);
-        atomic_fetch_add_explicit(&g_wait_ticks, wsmod_clock_ticks() - before, memory_order_relaxed);
+        wsmod_lock_counts_waited(&g_counts, wsmod_clock_ticks() - before);
     }
-    atomic_fetch_add_explicit(exclusive ? &g_taken : &g_shared, 1, memory_order_relaxed);
+    wsmod_lock_counts_took(&g_counts, exclusive);
 }
 
 /// Replacement for the state flush: with no state object to look up, or on the game's renderer while nothing
@@ -126,10 +121,7 @@ void wsmod_state_maps_install(const bool counting, WSModHookList* hooks) {
     wsmod_hook_list_add(hooks, STATE_FLUSH_RVA, (void*)state_flush_detour, (void**)&g_real_state_flush);
 }
 
-/// Swaps each counter for 0.
-void wsmod_state_maps_take_cost(WSModLockCost* out) {
-    out->taken = atomic_exchange_explicit(&g_taken, 0, memory_order_relaxed);
-    out->shared = atomic_exchange_explicit(&g_shared, 0, memory_order_relaxed);
-    out->waited = atomic_exchange_explicit(&g_waited, 0, memory_order_relaxed);
-    out->wait_ticks = atomic_exchange_explicit(&g_wait_ticks, 0, memory_order_relaxed);
+/// Takes the counts.
+WSModLockCost wsmod_state_maps_take_cost() {
+    return wsmod_lock_counts_take(&g_counts);
 }

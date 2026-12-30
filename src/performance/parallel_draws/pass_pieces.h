@@ -1,6 +1,6 @@
 // pass_pieces - where a recorded pass's time goes, for debug_log_passes
 //
-// The check of its handlers, the game's runner and its sort, the batches drawn on the thread that renders, and those
+// The game's runner and its sort, the batches drawn on the thread that renders, and those
 // recorded and played back. (pass_census counts every pass, as a whole.)
 //
 // SPDX-License-Identifier: MIT
@@ -17,7 +17,6 @@
 typedef struct {
     uint64_t calls; ///< runs of the pass, recorded or not
     int64_t total_ticks; ///< the whole call of the runner, as the census times it
-    int64_t check_ticks; ///< wsmod_batches_handlers_known's walk over the pass's items
     int64_t runner_ticks; ///< the game's runner, noting the batches instead of drawing them (its sort included)
     int64_t sort_ticks; ///< the game's sort of the pass, inside the runner
     uint64_t sorts; ///< calls in which the runner had the pass sorted
@@ -27,7 +26,7 @@ typedef struct {
     uint64_t here_batches;
     uint64_t here_items;
     int64_t fork_ticks; ///< the batches recorded on the recorders and played back
-    uint64_t unrecorded; ///< calls drawn as they were (not recordable now, or an unknown handler)
+    uint64_t unrecorded; ///< calls drawn as they were (not recordable now)
     WSModInterval interval;
 } WSModPassPieces;
 

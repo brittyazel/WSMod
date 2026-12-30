@@ -33,7 +33,7 @@ void wsmod_state_maps_install(bool counting, WSModHookList* hooks);
 
 /// Call to read and restart the lock's cost.
 ///
-/// @param out  Receives it.
-void wsmod_state_maps_take_cost(WSModLockCost* out);
+/// @return It.
+[[nodiscard]] WSModLockCost wsmod_state_maps_take_cost();
 
 #endif

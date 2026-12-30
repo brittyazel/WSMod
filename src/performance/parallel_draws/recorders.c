@@ -41,6 +41,9 @@ static WSModD3D11FullState* g_state; ///< The immediate context's state at the f
 /// The fork's renderer, which every recorder copies, and what each records.
 static uint8_t* g_fork_renderer;
 static WSModRecordRange* g_record;
+/// Held by the recorder whose turn it is (wsmod_recorders_take_turn), and what that cost.
+static SRWLOCK g_turn = SRWLOCK_INIT;
+static WSModLockCounts g_turns;
 
 /// The fork's way (WSModForkWay), written before the pool's threads are woken.
 static WSModForkWay g_way;
@@ -463,6 +466,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     report->recorders = recorders;
     report->streamed = streamed;
     add_up_recorders(recorders, report);
+    report->turns = wsmod_lock_counts_take(&g_turns);
     report->end = wsmod_clock_ticks();
     if (report->failures > 0 && !g_said_failures) {
         g_said_failures = true;
@@ -498,23 +502,36 @@ int wsmod_recorders_thread_index() {
     return -1;
 }
 
-/// A recording thread simply waits; the thread that renders tries again, serving the pool in between. What it does for
-/// the pool (finishing a shader's load) is the game's renderer's: its calls do not go to its copy meanwhile.
-void wsmod_recorders_take_lock(SRWLOCK* lock) {
-    if (TryAcquireSRWLockExclusive(lock)) {
-        return;
-    }
+/// Waits for the turn when another recorder has it: a recording thread simply waits; the thread that renders tries
+/// again, serving the pool in between. What it does for the pool (finishing a shader's load) is the game's renderer's:
+/// its calls do not go to its copy meanwhile.
+static void wait_for_turn() {
     if (wsmod_recorders_thread_index() >= 0) {
-        AcquireSRWLockExclusive(lock);
+        AcquireSRWLockExclusive(&g_turn);
         return;
     }
     void* copy = wsmod_router_thread_copy(g_router);
     (void)wsmod_router_set_thread_copy(g_router, nullptr);
     uint32_t round = 0;
-    while (!TryAcquireSRWLockExclusive(lock)) {
+    while (!TryAcquireSRWLockExclusive(&g_turn)) {
         if (!wsmod_worker_pool_serve(g_pool)) {
             wsmod_spin_wait(&round, PIECE_PAUSE_ROUNDS);
         }
     }
     (void)wsmod_router_set_thread_copy(g_router, copy); // it was set before, so it can be
+}
+
+/// Takes the lock, and counts a wait only when there is one, so the clock is not read otherwise.
+void wsmod_recorders_take_turn() {
+    if (!TryAcquireSRWLockExclusive(&g_turn)) {
+        const int64_t before = wsmod_clock_ticks();
+        wait_for_turn();
+        wsmod_lock_counts_waited(&g_turns, wsmod_clock_ticks() - before);
+    }
+    wsmod_lock_counts_took(&g_turns, true);
+}
+
+/// Gives the lock back.
+void wsmod_recorders_end_turn() {
+    ReleaseSRWLockExclusive(&g_turn);
 }

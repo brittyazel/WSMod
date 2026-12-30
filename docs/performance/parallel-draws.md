@@ -65,7 +65,8 @@ Of those passes `recordable` picks the models (`FUN_1403283c0`), the effects (`F
   fit a copy's room for them (`effect`);
 - all of them until their draws have set their static data up, which the game's compiler made for one thread.
 
-A pass with a handler that is not known is left to the game whole. A listener of `d3d11/hooks` can ask for the draws
+The queue's items have seven handlers in all. Six are known here; the seventh draws a box around a building, only ever in
+pass 3, which is not recorded. A listener of `d3d11/hooks` can ask for the draws
 on the immediate context (`frame_probe` does while it captures).
 
 ## A copy of the renderer
@@ -131,7 +132,8 @@ recorded ones goes.
 | `batches` | noting and drawing the render queue's batches |
 | `recordable`, `offscreen`, `building`, `effect` | which of them can be recorded |
 | `effect_tables` | the tables of the particle emitters, made beforehand |
-| `recorders`, `work_plan` | a fork, and how its calls are cut |
+| `fork` | whether draws are worth recording, and one fork of them |
+| `recorders`, `work_plan` | how a fork runs, and how its calls are cut |
 | `renderer_copy`, `ring_plan`, `router` | the copies, their constants, and how calls reach them |
 | `game_renderer`, `readiness` | the game's renderer and its lock; when recording can go on, and the off switch |
 | `game_locks`, `view_array`, `left_loads` | what is made or loaded on first use |
@@ -150,5 +152,5 @@ what it stands on.
 
 ## Tests
 
-`building`, `effect`, `left_loads`, `offscreen`, `options`, `ring_plan`, `state_lookup`, `view_array`, and `work_plan`
-have host tests, and `tests/wine/router` calls through the thunks. The forks themselves have no test outside the game.
+`building`, `effect`, `left_loads`, `lock_cost`, `offscreen`, `options`, `ring_plan`, `state_lookup`, `view_array`, and
+`work_plan` have host tests, and `tests/wine/router` calls through the thunks. The forks themselves have no test outside the game.

@@ -81,7 +81,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     wsmod_log("parallel_draws: hooked the terrain loop and the render queue; recording starts with the first frame "
-              "(%u threads besides the main one), the models and buildings once their draws' static data is set up",
+              "(%u threads besides the main one), the render queue's passes once their draws' static data is set up",
               threads);
 }
 

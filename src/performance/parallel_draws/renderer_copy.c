@@ -191,8 +191,8 @@ static void end(uint8_t* renderer, const Stage stage) {
     }
 }
 
-/// The renderer's render-target pushes (slots 63 and 64), which a copy must never make: render_queue draws the
-/// batches that would (the model draw's offscreen branch) on the thread that renders. A copy's slots log, once, if
+/// The renderer's render-target pushes (slots 63 and 64), which a copy must never make: recordable leaves the
+/// batches that would (the model draw's offscreen branch) to the thread that renders. A copy's slots log, once, if
 /// one is made anyway, then do what the game's would.
 static constexpr size_t TARGETS_PUSH_SLOT = 0x1f8 / 8; // FUN_140280320
 static constexpr size_t TARGETS_PUSH_2_SLOT = 0x200 / 8; // FUN_140280360

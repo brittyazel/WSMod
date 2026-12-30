@@ -1,6 +1,6 @@
 // record_cost - what recording costs, for debug_log_cost
 //
-// Each kind of recording (the terrain, the main scene's and the shadow map's model passes) adds up its forks
+// Each kind of recording (the terrain, the main scene, what is see-through, the shadow map) adds up its forks
 // (recorders' WSModForkReport) and the cost of the locks the recording threads share (the state-object maps',
 // game_locks'), and logs it every 10 seconds: forks a second, calls and threads, the time each step took, each
 // thread's share, and the waiting on the locks.
@@ -38,6 +38,7 @@ typedef struct {
     int64_t fastest_ticks; ///< from waking the threads until the fastest finished
     WSModLockCost maps; ///< the state-object maps' lock
     WSModLockCost game; ///< game_locks' lock
+    WSModLockCost turns; ///< the draws made one at a time (recorders)
     WSModLeftCost left; ///< loads left to the thread that renders (game_locks)
     uint64_t share_calls[WSMOD_MAX_RECORDERS]; ///< each recorder's calls,
     uint64_t share_weight[WSMOD_MAX_RECORDERS]; ///< their weight,

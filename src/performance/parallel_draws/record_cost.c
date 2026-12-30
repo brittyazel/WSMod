@@ -14,17 +14,6 @@
 
 #include <stdio.h>
 
-/// Adds `more` to `sum`.
-///
-/// @param sum   Added to.
-/// @param more  What to add.
-static void add_lock_cost(WSModLockCost* sum, const WSModLockCost* more) {
-    sum->taken += more->taken;
-    sum->shared += more->shared;
-    sum->waited += more->waited;
-    sum->wait_ticks += more->wait_ticks;
-}
-
 /// Logs `cost`'s sums over `elapsed_ms`, then starts it again.
 ///
 /// @param cost        The kind of recording's sums: emptied, keeping its names, flag, and interval.
@@ -48,6 +37,11 @@ static void log_and_restart(WSModRecordCost* cost, const uint64_t elapsed_ms) {
               (double)cost->maps.taken / loops, (double)cost->maps.waited / loops,
               (double)cost->maps.wait_ticks * ms, (double)cost->game.taken / loops, (double)cost->game.waited / loops,
               (double)cost->game.wait_ticks * ms);
+    if (cost->turns.taken != 0) {
+        wsmod_log("parallel_draws: %s, each: %.1f draws one at a time (ribbons), waited for %.1f times, %.3f ms "
+                  "waiting", cost->forks, (double)cost->turns.taken / loops, (double)cost->turns.waited / loops,
+                  (double)cost->turns.wait_ticks * ms);
+    }
     if (cost->left.asked != 0) {
         wsmod_log("parallel_draws: %s, in all: resources still loading asked for %llu times while recording (%llu "
                   "where the game would have waited, %llu found no room); %llu resources, %llu of them "
@@ -111,11 +105,11 @@ void wsmod_record_cost_add(WSModRecordCost* cost, const WSModForkReport* report)
     cost->main_ticks += report->ended[0] - report->began[0];
     cost->slowest_ticks += last_done - report->forked;
     cost->fastest_ticks += first_done - report->forked;
-    WSModLockCost lock;
-    wsmod_state_maps_take_cost(&lock);
-    add_lock_cost(&cost->maps, &lock);
-    wsmod_game_locks_take_cost(&lock);
-    add_lock_cost(&cost->game, &lock);
+    const WSModLockCost maps = wsmod_state_maps_take_cost();
+    wsmod_lock_cost_add(&cost->maps, &maps);
+    const WSModLockCost game = wsmod_game_locks_take_cost();
+    wsmod_lock_cost_add(&cost->game, &game);
+    wsmod_lock_cost_add(&cost->turns, &report->turns);
     WSModLeftCost left;
     wsmod_game_locks_take_left(&left);
     cost->left.asked += left.asked;

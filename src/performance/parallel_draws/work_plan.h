@@ -1,6 +1,6 @@
 // work_plan - sharing noted draws out among the recorders, and the sums that go with it. Pure C (host-testable).
 //
-// The calls noted in one part of the frame (terrain tiles, model batches) are drawn by the main thread and the
+// The calls noted in one part of the frame (terrain tiles, the batches of a pass) are drawn by the main thread and the
 // recording threads, each a run of them in order, as each command list is played back after the one before. This
 // works out how many recorders a number of calls is worth, the runs (about as heavy as each other by a weight), and
 // what the copies' running counts grew by.

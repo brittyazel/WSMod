@@ -5,13 +5,9 @@
 
 #include "terrain.h"
 
-#include "game_renderer.h"
+#include "fork.h"
 #include "readiness.h"
-#include "record_cost.h"
-#include "recorders.h"
-#include "work_plan.h"
 
-#include "../../platform/d3d11/hooks.h"
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../utils/array.h"
@@ -72,7 +68,11 @@ static TileCall* g_calls;
 static size_t g_call_count;
 static size_t g_call_capacity;
 
-static WSModRecordCost g_cost = {.forks = "terrain loops", .calls = "tiles"};
+static WSModForkKind g_kind = {
+        .way = WSMOD_FORK_ORDERED_PIECES,
+        .lost = "a command list of the terrain could not be finished",
+        .cost = {.forks = "terrain loops", .calls = "tiles"},
+    };
 
 /// Notes one tile draw.
 ///
@@ -129,8 +129,8 @@ static int32_t tile_draw_detour(void* tile, void* textures, const uint32_t first
 }
 
 /// Records the noted tiles on the recorders; draws them here, as the game would have, when they are too few to share
-/// out, before the renderer has loaded its default vertex shader, while the scene's tile callback is set (code this
-/// does not know), or when a listener of d3d11/hooks needs the draws on the immediate context (frame_probe capturing).
+/// out, when they may not be recorded now (wsmod_fork_allowed), or while the scene's tile callback is set (code this
+/// does not know).
 ///
 /// @param scene  The scene the terrain loop drew.
 static void record_terrain(const uint8_t* scene) {
@@ -139,20 +139,15 @@ static void record_terrain(const uint8_t* scene) {
     memcpy(&flags, scene + SCENE_FLAGS, sizeof flags);
     memcpy(&callback, scene + SCENE_TILE_CALLBACK, sizeof callback);
     const bool unknown = (flags & SCENE_TILE_CALLBACK_FLAG) != 0 && callback;
-    const size_t recorders = unknown || !wsmod_game_renderer_shaders_loaded() ||
-                             !wsmod_d3d11_recording_allowed(wsmod_game_renderer_context())
-                                 ? 1
-                                 : wsmod_work_recorders(g_call_count, MIN_TILES_PER_RECORDER, wsmod_recorders_count());
+    size_t recorders = 1;
+    if (!unknown && wsmod_fork_allowed()) {
+        recorders = wsmod_fork_recorders(g_call_count, MIN_TILES_PER_RECORDER);
+    }
     if (recorders < 2) {
         record_tiles(0, g_call_count);
         return;
     }
-    WSModForkReport report;
-    if (!wsmod_recorders_fork(g_call_count, recorders, record_tiles, nullptr, nullptr, WSMOD_FORK_ORDERED_PIECES,
-                              &report)) {
-        wsmod_readiness_give_up("a command list of the terrain could not be finished");
-    }
-    wsmod_record_cost_add(&g_cost, &report);
+    (void)wsmod_fork(&g_kind, g_call_count, recorders, record_tiles, nullptr);
 }
 
 /// Replacement for the terrain loop: once a frame asks readiness whether to record; if so, runs the loop with the
@@ -182,7 +177,7 @@ bool wsmod_terrain_known() {
 
 /// Sets the cost flag, then adds the tile draw and the terrain loop to the list.
 void wsmod_terrain_install(const bool log_cost, WSModHookList* hooks) {
-    g_cost.on = log_cost;
+    g_kind.cost.on = log_cost;
     wsmod_hook_list_add(hooks, TILE_DRAW_RVA, (void*)tile_draw_detour, (void**)&g_real_tile_draw);
     wsmod_hook_list_add(hooks, TERRAIN_LOOP_RVA, (void*)terrain_loop_detour, (void**)&g_real_terrain_loop);
 }

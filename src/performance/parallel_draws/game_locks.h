@@ -53,8 +53,8 @@ void wsmod_game_locks_set_recording(bool on);
 
 /// Call to read and restart the lock's cost, for debug_log_cost (taking it again while holding it is not counted).
 ///
-/// @param out  Receives it.
-void wsmod_game_locks_take_cost(WSModLockCost* out);
+/// @return It.
+[[nodiscard]] WSModLockCost wsmod_game_locks_take_cost();
 
 /// What the recording threads left to the thread that renders since it was last read.
 typedef struct {

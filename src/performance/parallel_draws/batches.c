@@ -60,43 +60,6 @@ static void** g_items;
 static size_t g_item_count;
 static size_t g_item_capacity;
 
-/// Set once a handler whose draw is not noted has been logged.
-static bool g_said_unknown_handler;
-
-/// Walks the pass's items; consecutive ones mostly share a handler, which is looked at once.
-bool wsmod_batches_handlers_known(const uint8_t* queue, const int32_t pass, const uint32_t mask) {
-    if (pass < 0 || pass >= WSMOD_RENDER_QUEUE_PASSES) {
-        return false;
-    }
-    const uint8_t* checked = nullptr;
-    const uint8_t* first = wsmod_pointer_at(queue + (size_t)pass * 8);
-    for (const uint8_t* item = first; item; item = wsmod_pointer_at(item + WSMOD_RENDER_ITEM_NEXT)) {
-        uint32_t item_mask;
-        memcpy(&item_mask, item + WSMOD_RENDER_ITEM_MASK, sizeof item_mask);
-        const uint8_t* handler = wsmod_pointer_at(item + WSMOD_RENDER_ITEM_HANDLER);
-        if ((item_mask & mask) == 0 || handler == checked) {
-            continue;
-        }
-        const uint8_t* vtable = wsmod_pointer_at(handler);
-        const uint8_t* draw_slot = vtable + WSMOD_RENDER_HANDLER_DRAW_SLOT * sizeof(void*);
-        const uint32_t draw = wsmod_game_image_rva_of(wsmod_pointer_at(draw_slot));
-        bool known = false;
-        for (size_t k = 0; k < BATCH_KINDS && !known; k++) {
-            known = draw == BATCH_DRAW_RVAS[k];
-        }
-        if (!known) {
-            if (!g_said_unknown_handler) {
-                g_said_unknown_handler = true;
-                wsmod_log("parallel_draws: pass %d has batches of a handler whose draw is not known (RVA 0x%x), so "
-                          "such a pass is drawn as before", pass, draw);
-            }
-            return false;
-        }
-        checked = handler;
-    }
-    return true;
-}
-
 /// Starts again with no batches.
 void wsmod_batches_note_begin() {
     g_batch_count = 0;
