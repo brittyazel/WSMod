@@ -56,7 +56,10 @@ was set. `crash_reports = none` sends none; the game still writes them to its fo
 
 An error that the game goes on after, such as a creature with a look it does not have, is reported in the background:
 the game used to stand still until the server had the whole report and had answered. `wsmod.log` says how it went. The
-game still stops for a moment to write the report. After a crash it waits for the sending, as it closes right after.
+report has no dump of its memory, as writing one took even longer than the sending: the `.dmp` file in `Errors` is empty. What
+the game found is in the `.txt` file, with the calls that led there. `debug_dump_errors = yes` under `[custom_server]` in
+`diagnostics.ini` leaves the dump in. A crash's report always has it, and the game waits until it is sent, as it closes
+right after.
 
 ## Two independent parts
 

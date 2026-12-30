@@ -102,9 +102,7 @@ static void give_addresses(const wchar_t* line) {
               addresses.crash_reports[0] ? addresses.crash_reports : "nowhere",
               addresses.website[0] ? addresses.website : "none");
     wsmod_game_addresses_give(&addresses);
-    if (addresses.crash_reports[0]) {
-        wsmod_report_sender_install();
-    }
+    wsmod_report_sender_install(g_options.debug_dump_errors);
 }
 
 /// The command-line step: supplies the wanted arguments that a line lacks, and gives the game the web addresses for the
@@ -148,6 +146,7 @@ const WSModFeature wsmod_custom_server_feature = {
         .enabled_by_default = true,
         .description = WSMOD_CUSTOM_SERVER_DESCRIPTION,
         .default_settings = WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS,
+        .diagnostics_settings = WSMOD_CUSTOM_SERVER_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_CUSTOM_SERVER_KEYS,
         .changed_defaults = CHANGED_DEFAULTS,
         .apply = apply,

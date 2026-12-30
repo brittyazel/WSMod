@@ -224,6 +224,7 @@ expect_not "settings.ini has no debugging key"        "$SETTINGS" "debug_"
 expect "diagnostics.ini has ssao's debugging keys"    "$DIAGNOSTICS" "debug_show_ao = no"
 expect "diagnostics.ini has parallel_draws' debugging keys" "$DIAGNOSTICS" "debug_log_passes = no"
 expect "diagnostics.ini has pose_cull' debugging key" "$DIAGNOSTICS" "how many poses and characters were left out"
+expect "diagnostics.ini has custom_server's debugging key" "$DIAGNOSTICS" "debug_dump_errors = no"
 expect_not "diagnostics.ini has no player setting"     "$DIAGNOSTICS" "direct_light_percent"
 diag_banners=$(grep -E '^# (DIAGNOSTICS|DEBUGGING):' "$DIAGNOSTICS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
 if [ "$diag_banners" = "DIAGNOSTICS DEBUGGING " ]; then echo "ok   diagnostics.ini: the diagnostics, then the debugging keys"

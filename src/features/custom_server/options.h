@@ -59,6 +59,7 @@ typedef struct {
     char language[WSMOD_CUSTOM_SERVER_MAX_LANG]; ///< The client language code.
     char realm_data_center_id[WSMOD_CUSTOM_SERVER_MAX_DATA_CENTER_ID]; ///< The realm data center id.
     char custom_args[WSMOD_CUSTOM_SERVER_MAX_ARGS]; ///< Arguments that count before the fields above.
+    bool debug_dump_errors; ///< Reports of errors the game goes on after have the dump of its memory too.
 } WSModCustomServerOptions;
 
 /// The comment written above the [custom_server] line in a new settings.ini.
@@ -97,6 +98,12 @@ typedef struct {
     "# for special cases: arguments for the game as you would type them, e.g. /NoSound. They count before the keys\n" \
     "# above, and what they lack is still taken from there: with /auth example.org you join that server\n" \
     "custom_args =\n"
+
+/// The section of diagnostics.ini: the debugging key.
+#define WSMOD_CUSTOM_SERVER_DIAGNOSTICS_SETTINGS \
+    "# yes = the report of an error that the game goes on after has a dump of its memory, as a crash's always has. The\n" \
+    "# game stands still for up to half a second as it writes one\n" \
+    "debug_dump_errors = no\n"
 
 /// Call with the feature's section to get the settings. Unset keys keep their defaults, so an empty section
 /// means the default server; an unknown key or a bad value returns false with a one-line reason naming the line.

@@ -28,6 +28,7 @@
 static constexpr uint32_t REPORT_RVA = 0x192440;
 static constexpr uint32_t OPEN_SESSION_RVA = 0x1c37f0;
 static constexpr uint32_t SEND_RVA = 0x1c4540;
+static constexpr uint32_t WRITE_DUMP_RVA = 0x191340;
 static constexpr DWORD ANSWER_AFTER_MS = 700;
 static constexpr int BODY = 100000; ///< More than one piece.
 #define BOUNDARY "00001234_MultipartBoundary_00005678"
@@ -47,7 +48,9 @@ typedef struct {
 typedef int32_t Report(EXCEPTION_POINTERS* what);
 typedef int32_t OpenSession(HINTERNET* session, const wchar_t* address, int32_t in_steps);
 typedef int32_t Send(Upload* upload, const Address* address);
+typedef int32_t WriteDump(HANDLE process, DWORD process_id, HANDLE file, int32_t type, void* what);
 static Report* g_report; ///< What the game runs now.
+static WriteDump* g_write_dump;
 static OpenSession* g_open_session;
 static Send* g_send;
 
@@ -59,6 +62,7 @@ static atomic_int g_got_size;
 static atomic_int g_answers; ///< How many it gave.
 static atomic_int g_games_sessions; ///< How many the game opened, on its own thread.
 static atomic_int g_threads_sessions; ///< And on others.
+static int g_dumps; ///< How many the game wrote.
 static int g_games_sends; ///< How many reports the game sent.
 static int32_t g_sent; ///< What it was told of the last.
 static DWORD g_game_thread;
@@ -92,13 +96,24 @@ static int32_t games_send(Upload* upload, [[maybe_unused]] const Address* addres
     return S_OK;
 }
 
-/// The game's own, in short: opens a session, makes the file, has it sent, and closes everything.
+/// The game's own: writes a dump. Here it is only counted.
+static int32_t games_write_dump(const HANDLE process, const DWORD process_id, const HANDLE file, const int32_t type,
+                                void* what) {
+    CHECK(process == GetCurrentProcess() && process_id == 11 && file == &g_dumps && type == 2 && what == &g_port);
+    g_dumps++;
+    return 7;
+}
+
+/// The game's own, in short: writes a dump, opens a session, makes the file, has it sent, and closes everything.
 static int32_t games_report([[maybe_unused]] EXCEPTION_POINTERS* what) {
     if (g_crash_within) {
         EXCEPTION_POINTERS* crash = g_crash_within;
         g_crash_within = nullptr;
         g_report(crash);
     }
+    const int dumps = g_dumps;
+    const int32_t written_dump = g_write_dump(GetCurrentProcess(), 11, &g_dumps, 2, &g_port);
+    CHECK(written_dump == (g_dumps == dumps ? 1 : 7)); // else the game sends nothing
     wchar_t text[64];
     wchar_t host[] = L"127.0.0.1";
     wchar_t path[] = L"/errors.php";
@@ -148,12 +163,16 @@ bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const c
             g_open_session = (OpenSession*)target->detour;
             *target->original = (void*)games_open_session;
         }
+        else if (target->rva == WRITE_DUMP_RVA) {
+            g_write_dump = (WriteDump*)target->detour;
+            *target->original = (void*)games_write_dump;
+        }
         else if (target->rva == SEND_RVA) {
             g_send = (Send*)target->detour;
             *target->original = (void*)games_send;
         }
     }
-    return list->count == 3;
+    return list->count == 4;
 }
 
 /// Takes one request, waits, and answers it.
@@ -246,7 +265,7 @@ static void test_error() {
     CHECK(GetFileAttributesW(g_file) != INVALID_FILE_ATTRIBUTES); // still being sent
     CHECK(wait_for_lines(1) && strstr(stand_in_log_last(), "answer 200"));
     CHECK(atomic_load(&g_answers) == 1 && atomic_load(&g_games_sessions) == 0 &&
-        atomic_load(&g_threads_sessions) == 1 && g_games_sends == 0);
+        atomic_load(&g_threads_sessions) == 1 && g_games_sends == 0 && g_dumps == 0);
     CHECK(strncmp(g_got, "POST /errors.php HTTP/1.1\r\n", 27) == 0);
     CHECK(strstr(g_got, "Content-Type: multipart/form-data; boundary=\"" BOUNDARY "\"\r\n"));
     static const char LAST[] = "\r\n--" BOUNDARY "--\r\n";
@@ -269,7 +288,7 @@ static void test_crashes() {
     } crashes[] = {{0xc0000005, 0}, {0xcfff0002, 0}, {0xcfff0003, 0}, {0xcfff0001, EXCEPTION_NONCONTINUABLE}};
     for (int i = 0; i < 4; i++) {
         report(crashes[i].code, crashes[i].flags);
-        CHECK(g_games_sends == i + 1 && atomic_load(&g_games_sessions) == i + 1);
+        CHECK(g_games_sends == i + 1 && atomic_load(&g_games_sessions) == i + 1 && g_dumps == i + 1);
     }
     CHECK(stand_in_log_count() == 1);
 
@@ -278,7 +297,7 @@ static void test_crashes() {
     EXCEPTION_POINTERS crash = {.ExceptionRecord = &record};
     g_crash_within = &crash;
     report(0xcfff0000, 0);
-    CHECK(g_games_sends == 5 && wait_for_lines(2) && strstr(stand_in_log_last(), "answer 200"));
+    CHECK(g_games_sends == 5 && g_dumps == 5 && wait_for_lines(2) && strstr(stand_in_log_last(), "answer 200"));
 }
 
 /// Four at once at the most; the game is told of the rest, and holds off.
@@ -308,6 +327,14 @@ static void test_failures() {
     g_limited = true;
 }
 
+/// With debug_dump_errors an error's report has its dump, and is sent as the others are.
+static void test_dumped_errors() {
+    CHECK(g_dumps == 5);
+    wsmod_report_sender_install(true);
+    report(0xcfff0001, 0);
+    CHECK(g_dumps == 6 && g_games_sends == 5 && wait_for_lines(11) && strstr(stand_in_log_last(), "answer 200"));
+}
+
 /// Runs the tests.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -315,15 +342,16 @@ int main() {
     g_game_thread = GetCurrentThreadId();
     start_server();
     g_known = false;
-    wsmod_report_sender_install();
+    wsmod_report_sender_install(false);
     CHECK(!g_report && stand_in_log_count() == 1);
     stand_in_log_clear();
     g_known = true;
-    wsmod_report_sender_install();
-    CHECK(g_report && g_open_session && g_send && stand_in_log_count() == 0);
+    wsmod_report_sender_install(false);
+    CHECK(g_report && g_open_session && g_send && g_write_dump && stand_in_log_count() == 0);
     test_error();
     test_crashes();
     test_many();
     test_failures();
+    test_dumped_errors();
     return check_report();
 }

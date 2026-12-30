@@ -38,8 +38,10 @@ static bool read_section(const char* text, WSModCustomServerOptions* options, ch
 
 /// Runs the checks every feature's options get.
 static void test_options() {
-    check_options("custom_server", WSMOD_CUSTOM_SERVER_KEYS, WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS, read_custom_server,
+    const char* texts = WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS WSMOD_CUSTOM_SERVER_DIAGNOSTICS_SETTINGS;
+    check_options("custom_server", WSMOD_CUSTOM_SERVER_KEYS, texts, read_custom_server,
                   sizeof(WSModCustomServerOptions));
+    check_split("custom_server", WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS, WSMOD_CUSTOM_SERVER_DIAGNOSTICS_SETTINGS);
 }
 
 /// The default section text reads back as the Bezgelor defaults, overrides work, and every bad value (including
@@ -69,6 +71,11 @@ static void test_custom_server_options() {
         strstr(created, "\nrealm_data_center_id = 9\n\n# for special cases")); // set apart from the last
     CHECK(strstr(created, "\ncustom_args =\n") && !strstr(created, "supply_arguments"));
     CHECK(!strstr(created, "enabled")); // the core writes that line, not the feature
+
+    // a dump of the game's memory for an error it goes on after: only when asked for
+    CHECK(!options.debug_dump_errors);
+    CHECK(read_section("[custom_server]\ndebug_dump_errors = yes\n", &options, err, sizeof err) &&
+        options.debug_dump_errors);
 
     // unset keys keep the defaults: an empty section, or no section at all, also means Bezgelor
     CHECK(read_section("[custom_server]\n", &options, err, sizeof err));

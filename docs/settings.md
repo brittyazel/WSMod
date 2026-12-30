@@ -47,7 +47,8 @@ All features below are on by default.
 ### `custom_server`
 
 Says where the game finds all that a server provides: supplies its command-line arguments, and leads the web addresses
-the game has of its own to the server (see [custom-server.md](features/custom-server.md))
+the game has of its own to the server (see [custom-server.md](features/custom-server.md)). In `diagnostics.ini`,
+`debug_dump_errors = yes` leaves the dump of the game's memory in the reports of errors that the game goes on after.
 
 ### `args_fixer`
 

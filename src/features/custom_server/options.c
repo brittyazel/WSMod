@@ -158,7 +158,7 @@ static bool valid_args(const char* text) {
 
 const char* const WSMOD_CUSTOM_SERVER_KEYS[] = {
         "auth", "auth_nc", "patcher", "banners", "crash_reports", "website", "language", "settings_folder",
-        "realm_data_center_id", "custom_args", nullptr
+        "realm_data_center_id", "custom_args", "debug_dump_errors", nullptr
     };
 
 /// Reads one key, if set, into `dest` after checking it.
@@ -223,7 +223,8 @@ bool wsmod_custom_server_options_read(const WSModIniSection* section, WSModCusto
         !read_checked(section, "realm_data_center_id", valid_data_center_id, "bad realm_data_center_id (1-4 digits)",
                       out->realm_data_center_id, err, err_size) ||
         !read_checked(section, "custom_args", valid_args, "bad custom_args (printable ASCII only)", out->custom_args,
-                      err, err_size)) {
+                      err, err_size) ||
+        !wsmod_ini_section_flag(section, "debug_dump_errors", &out->debug_dump_errors, err, err_size)) {
         return false;
     }
     if (out->auth_nc[0] == '\0') {

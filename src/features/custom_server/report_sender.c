@@ -73,6 +73,20 @@ static constexpr uint32_t SEND_RVA = 0x1c4540;
 static Send send_detour;
 static Send* g_real_send;
 
+/// FUN_140191340: writes a dump of the game's memory, with dbghelp.
+///
+/// @param process     The game's.
+/// @param process_id  Its id.
+/// @param file        Where to.
+/// @param type        How much of the memory.
+/// @param what        The exception, and whose it is.
+/// @return 0 if it could not be: then the game does not send the report.
+typedef int32_t WriteDump(HANDLE process, DWORD process_id, HANDLE file, int32_t type, void* what);
+static constexpr uint32_t WRITE_DUMP_RVA = 0x191340;
+#define WRITE_DUMP_START "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 40 8B F2 48 8B E9"
+static WriteDump write_dump_detour;
+static WriteDump* g_real_write_dump;
+
 /// The codes the game makes up for what it finds itself and goes on after. Two more, for fatal errors, end it.
 static constexpr DWORD GAME_WARNING = 0xcfff0000;
 static constexpr DWORD GAME_ERROR = 0xcfff0001;
@@ -102,6 +116,7 @@ static typeof(WinHttpQueryHeaders)* g_query_headers;
 static typeof(WinHttpCloseHandle)* g_close_handle;
 
 static _Atomic DWORD g_reporting; ///< The thread that reports an error the game goes on after; 0: none.
+static bool g_dump_errors; ///< debug_dump_errors
 static atomic_int g_sending; ///< How many reports are being sent.
 
 /// Finds winhttp's functions.
@@ -302,8 +317,8 @@ static bool hand_over(const GameUpload* upload, const GameAddress* address) {
     return false;
 }
 
-/// Whether the thread that asks reports an error that the game goes on after.
-static bool reports_in_background() {
+/// Whether the thread that asks reports an error, and the game goes on after it.
+static bool game_goes_on() {
     return atomic_load(&g_reporting) == GetCurrentThreadId();
 }
 
@@ -320,7 +335,7 @@ static int32_t report_detour(EXCEPTION_POINTERS* what) {
 
 /// For a report that a thread will send, a session that is only there for the game to go on with: no look for a proxy.
 static int32_t open_session_detour(HINTERNET* session, const wchar_t* address, const int32_t in_steps) {
-    if (!reports_in_background()) {
+    if (!game_goes_on()) {
         return g_real_open_session(session, address, in_steps);
     }
     *session = g_open(nullptr, WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
@@ -329,7 +344,7 @@ static int32_t open_session_detour(HINTERNET* session, const wchar_t* address, c
 
 /// Hands the report to a thread, or has the game send it.
 static int32_t send_detour(GameUpload* upload, const GameAddress* address) {
-    if (!reports_in_background()) {
+    if (!game_goes_on()) {
         return g_real_send(upload, address);
     }
     if (hand_over(upload, address)) {
@@ -339,17 +354,29 @@ static int32_t send_detour(GameUpload* upload, const GameAddress* address) {
     return E_FAIL;
 }
 
-/// All three or none.
-void wsmod_report_sender_install() {
+/// Says that it is written: without one the game sends nothing.
+static int32_t write_dump_detour(const HANDLE process, const DWORD process_id, const HANDLE file, const int32_t type,
+                                 void* what) {
+    if (game_goes_on() && !g_dump_errors) {
+        return 1;
+    }
+    return g_real_write_dump(process, process_id, file, type, what);
+}
+
+/// All four or none.
+void wsmod_report_sender_install(const bool dump_errors) {
+    g_dump_errors = dump_errors;
     WSModHookList hooks = {};
     wsmod_hook_list_add(&hooks, REPORT_RVA, (void*)report_detour, (void**)&g_real_report);
     wsmod_hook_list_add(&hooks, OPEN_SESSION_RVA, (void*)open_session_detour, (void**)&g_real_open_session);
     wsmod_hook_list_add(&hooks, SEND_RVA, (void*)send_detour, (void**)&g_real_send);
+    wsmod_hook_list_add(&hooks, WRITE_DUMP_RVA, (void*)write_dump_detour, (void**)&g_real_write_dump);
     if (!wsmod_game_image_matches_pattern(REPORT_RVA, REPORT_START) ||
+        !wsmod_game_image_matches_pattern(WRITE_DUMP_RVA, WRITE_DUMP_START) ||
         !wsmod_game_image_matches_pattern(OPEN_SESSION_RVA, OPEN_SESSION_START) ||
         !wsmod_game_image_matches_pattern(SEND_RVA, SEND_START) || !find_functions() ||
         !wsmod_hook_list_install(&hooks, "custom_server")) {
         wsmod_log("custom_server: the code that sends reports is not the build this knows: the game stands still while "
-            "it sends one");
+            "it makes and sends one");
     }
 }
