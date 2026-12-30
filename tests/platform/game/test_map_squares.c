@@ -26,6 +26,9 @@
 #define THREADS 8
 #define USUAL 4
 #define READERS 2
+/// How many files are to be open at most: those that are wanted. Besides, a thread may still be at one that is not any
+/// more, and lets it go next: a reader when it has read it, and, once the squares change, any thread.
+#define WANTED_OPEN 8
 
 static atomic_ullong g_now_ms = 100000;
 static atomic_bool g_any_work;
@@ -232,7 +235,8 @@ static void check_all() {
     CHECK(count > 70 && count < 100); // some have no file
     rest(5);
     CHECK(atomic_load(&g_seen[0].made) == count && atomic_load(&g_seen[1].made) == count);
-    CHECK(atomic_load(&g_open) == 0 && atomic_load(&g_most_open) > 1 && atomic_load(&g_most_open) <= 10);
+    CHECK(atomic_load(&g_open) == 0 && atomic_load(&g_most_open) > 1);
+    CHECK(atomic_load(&g_most_open) <= WANTED_OPEN + THREADS);
 }
 
 /// Every square is read, its file opened once for both, also when the camera goes on and the map changes on the way.
@@ -249,6 +253,7 @@ static void test_squares() {
     wait_for_all();
     check_all();
     CHECK(atomic_load(&g_opened) <= 100);
+    CHECK(atomic_load(&g_most_open) <= WANTED_OPEN + READERS); // no square has changed yet
     for (int i = 0; i < 40; i++) {
         // on before all is there
         go_to(4000.0f - 700.0f * (float)i, -4000.0f + 300.0f * (float)(i % 5));
