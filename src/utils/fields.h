@@ -31,6 +31,17 @@
     return number;
 }
 
+/// Call to read a 32-bit float that an object keeps. The object must be there: nothing is checked.
+///
+/// @param object  The object.
+/// @param offset  Where in it.
+/// @return The number.
+[[nodiscard]] static inline float wsmod_float_at(const uint8_t* object, const size_t offset) {
+    float number;
+    memcpy(&number, object + offset, sizeof number);
+    return number;
+}
+
 /// Call to write a pointer.
 ///
 /// @param at       Where it is: the object and its offset in it.

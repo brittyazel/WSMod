@@ -5,6 +5,8 @@
 
 #include "plant_outline.h"
 
+#include "../../utils/vectors.h"
+
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -33,18 +35,6 @@ static void read_point(const ModelPoints* model, const size_t i, float point[3])
     memcpy(point, model->points + i * model->stride, 3 * sizeof(float));
 }
 
-/// The distance between two points.
-///
-/// @param first   One.
-/// @param second  The other.
-/// @return It.
-static float distance(const float first[3], const float second[3]) {
-    const float x = first[0] - second[0];
-    const float y = first[1] - second[1];
-    const float z = first[2] - second[2];
-    return sqrtf(x * x + y * y + z * z);
-}
-
 /// Finds the point over the bottom that is farthest from all tips picked so far, or from the middle if there is none.
 ///
 /// @param model    The points.
@@ -60,9 +50,9 @@ static float next_tip(const ModelPoints* model, const WSModPlantOutline* outline
         if (point[1] <= model->bottom) {
             continue;
         }
-        float nearest = outline->count == 0 ? distance(point, MIDDLE) : FLT_MAX;
+        float nearest = outline->count == 0 ? wsmod_vector_distance(point, MIDDLE) : FLT_MAX;
         for (size_t k = 0; k < outline->count; k++) {
-            nearest = fminf(nearest, distance(point, outline->tips[k]));
+            nearest = fminf(nearest, wsmod_vector_distance(point, outline->tips[k]));
         }
         if (nearest > farthest) {
             farthest = nearest;
@@ -82,7 +72,7 @@ static void nearest_root(const ModelPoints* model, const float tip[3], float roo
     for (size_t i = 0; i < model->count; i++) {
         float point[3];
         read_point(model, i, point);
-        const float away = distance(point, tip);
+        const float away = wsmod_vector_distance(point, tip);
         if (point[1] <= model->bottom && away < nearest) {
             nearest = away;
             memcpy(root, point, sizeof point);

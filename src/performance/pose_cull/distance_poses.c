@@ -87,10 +87,9 @@ bool wsmod_distance_poses_install(const bool counting) {
 
 /// Logs its change.
 void wsmod_distance_poses_look_at_switch(const uint64_t now_ms) {
-    if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("pose_cull: poses only to tell how far characters are: %s",
-                  g_off_switch.on ? "worked out" : "left out again");
-    }
+    wsmod_file_switch_follow(&g_off_switch, now_ms,
+                             "pose_cull: poses only to tell how far characters are: worked out",
+                             "pose_cull: poses only to tell how far characters are: left out again");
 }
 
 /// Per frame.

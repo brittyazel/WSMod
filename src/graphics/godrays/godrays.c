@@ -187,9 +187,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     }
     wsmod_beam_passes_frame_end(g_context);
     const uint64_t now_ms = GetTickCount64();
-    if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("godrays: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
-    }
+    wsmod_file_switch_follow(&g_off_switch, now_ms, "godrays: off (" OFF_SWITCH_PATH " is there)", "godrays: back on");
     g_in_world = wsmod_world_player() != nullptr;
     if (g_options.debug_tune && wsmod_file_text_changed(&g_tune, now_ms)) {
         read_tune_file();

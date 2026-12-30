@@ -51,9 +51,9 @@ static void log_counts(const uint64_t now_ms) {
 /// @return True to use the last map again.
 static bool use_again(const bool kept, const float* inverse, const float* projection) {
     const uint64_t now_ms = GetTickCount64();
-    if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("shadows: the shadow map is drawn %s", g_off_switch.on ? "every frame" : "every second frame again");
-    }
+    wsmod_file_switch_follow(&g_off_switch, now_ms,
+                             "shadows: the shadow map is drawn every frame",
+                             "shadows: the shadow map is drawn every second frame again");
     const bool may = kept && !g_off_switch.on && !wsmod_shadow_switch_off();
     WSModShadowReuseCamera camera;
     memcpy(camera.along, inverse + 8, sizeof camera.along);

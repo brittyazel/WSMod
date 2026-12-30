@@ -193,10 +193,9 @@ bool wsmod_unseen_characters_install(const bool counting) {
 
 /// Turned off, no pose is left out from now on, whether or not another shadow map is rendered.
 void wsmod_unseen_characters_look_at_switch(const uint64_t now_ms) {
-    if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("pose_cull: skip_unseen %s",
-                  g_off_switch.on ? "off (every character's pose worked out)" : "on again");
-    }
+    wsmod_file_switch_follow(&g_off_switch, now_ms,
+                             "pose_cull: skip_unseen off (every character's pose worked out)",
+                             "pose_cull: skip_unseen on again");
 }
 
 /// Per frame, and per shadow render: nothing of that with the game's shadows turned off.

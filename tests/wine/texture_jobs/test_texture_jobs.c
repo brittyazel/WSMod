@@ -84,7 +84,7 @@ typedef struct {
 static uint8_t* g_image;
 static uint8_t g_system[0x100];
 static bool g_known_build;
-static atomic_bool g_off; ///< The off switch's file is there.
+static WSModFileSwitch* g_off_switch; ///< The feature's.
 static char g_log[4096]; ///< Every line so far.
 static DWORD g_main_thread;
 
@@ -293,18 +293,13 @@ uint32_t wsmod_process_logical_cpus() {
     return LOGICAL_CPUS;
 }
 
-/// Nothing to set up.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, const char* relative) {
+/// Keeps the switch, for the test to turn, in place of a thread that looks for its file.
+bool wsmod_file_switch_follow_alone(WSModFileSwitch* file_switch, const char* relative, const char* when_on,
+                                    const char* when_off) {
     CHECK(strcmp(relative, "wsmod\\texture_jobs_off") == 0);
+    CHECK(strstr(when_on, "texture_jobs: off") == when_on && strcmp(when_off, "texture_jobs: on again") == 0);
+    g_off_switch = file_switch;
     return true;
-}
-
-/// As the test says.
-bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
-    const bool off = atomic_load(&g_off);
-    const bool changed = file_switch->on != off;
-    file_switch->on = off;
-    return changed;
 }
 
 // the tests
@@ -395,12 +390,11 @@ static bool none_left() {
     return wsmod_light_jobs_live() == 0;
 }
 
-/// Turns the off switch, and waits until the feature must have seen it.
+/// Turns the off switch.
 ///
 /// @param off  Which way.
 static void turn_off(const bool off) {
-    atomic_store(&g_off, off);
-    Sleep(WSMOD_FILE_LOOK_INTERVAL_MS * 2);
+    atomic_store(&g_off_switch->on, off);
 }
 
 /// Another build of the game: nothing is hooked.

@@ -50,9 +50,8 @@ static uint64_t g_map_bound_ms; ///< ...last then.
 /// @return 0, or what the game's function returns.
 static uint64_t draw_blobs_detour(uint8_t* scene, const uint64_t passed_on, const uint32_t kind) {
     const uint64_t now_ms = GetTickCount64();
-    if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("shadows: the blob shadows are %s", g_off_switch.on ? "drawn" : "left out again");
-    }
+    wsmod_file_switch_follow(&g_off_switch, now_ms,
+                             "shadows: the blob shadows are drawn", "shadows: the blob shadows are left out again");
     if (g_map_bound && now_ms - g_map_bound_ms < MAP_IN_USE_MS && !g_off_switch.on && !wsmod_shadow_switch_off()) {
         return 0;
     }

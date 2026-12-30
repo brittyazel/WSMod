@@ -139,9 +139,8 @@ static void follow_settings(const float now, const uint64_t now_ms) {
 ///
 /// @param swap_chain  The game's.
 static void before_present(IDXGISwapChain* swap_chain) {
-    if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        wsmod_log("lod: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
-    }
+    wsmod_file_switch_follow(&g_off_switch, GetTickCount64(),
+                             "lod: off (" OFF_SWITCH_PATH " is there)", "lod: back on");
     if (g_can_draw) {
         const float pixels = pixels_a_meter(swap_chain);
         wsmod_kinds_frame(pixels);

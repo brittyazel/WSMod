@@ -447,9 +447,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     g_occlusion_fresh = false;
     const uint64_t now_ms = GetTickCount64();
     log_cost(now_ms);
-    if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("ssao: %s", g_off_switch.on ? "off (wsmod\\ssao_off is there)" : "on again");
-    }
+    wsmod_file_switch_follow(&g_off_switch, now_ms, "ssao: off (wsmod\\ssao_off is there)", "ssao: on again");
 }
 
 static const WSModD3D11Listener LISTENER = {

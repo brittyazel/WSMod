@@ -69,9 +69,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     const float seconds = fminf((float)(now_ms - g_last_ms) / 1000.0f, 0.1f);
     g_last_ms = now_ms;
     wsmod_sky_things_age();
-    if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("skybox: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
-    }
+    wsmod_file_switch_follow(&g_off_switch, now_ms, "skybox: off (" OFF_SWITCH_PATH " is there)", "skybox: back on");
     if (g_off_switch.on) {
         wsmod_sky_orbits_stop();
         wsmod_sky_light_say(nullptr, seconds);

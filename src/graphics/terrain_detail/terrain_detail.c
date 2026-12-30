@@ -127,9 +127,8 @@ static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* context, [[m
 ///
 /// @param swap_chain  Not used.
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
-    if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        wsmod_log("terrain_detail: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
-    }
+    wsmod_file_switch_follow(&g_off_switch, GetTickCount64(),
+                             "terrain_detail: off (" OFF_SWITCH_PATH " is there)", "terrain_detail: back on");
 }
 
 static const WSModD3D11Listener LISTENER = {

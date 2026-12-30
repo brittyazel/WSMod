@@ -6,18 +6,11 @@
 #include "far_camera.h"
 
 #include "../../platform/game/world.h"
+#include "../../utils/vectors.h"
 
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
-
-/// The length of three floats.
-///
-/// @param vector  The three.
-/// @return Their length.
-static float length_of(const float vector[3]) {
-    return sqrtf(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
-}
 
 /// The game's matrix goes column by column.
 void wsmod_far_camera(const uint8_t* scene, WSModFarConstants* out) {
@@ -41,7 +34,7 @@ void wsmod_far_camera(const uint8_t* scene, WSModFarConstants* out) {
     }
     // the first two rows are the view's axes, stretched; the last is where it looks
     for (size_t axis = 0; axis < 2; axis++) {
-        const float stretched = length_of(out->to_clip[axis]);
+        const float stretched = wsmod_vector_length(out->to_clip[axis]);
         out->view[axis] = 1.0f / stretched;
         for (size_t column = 0; column < 3; column++) {
             out->axes[axis][column] = out->to_clip[axis][column] / stretched;

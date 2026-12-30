@@ -124,9 +124,8 @@ bool wsmod_far_faces_install(const bool counting) {
 
 /// Logs its change.
 void wsmod_far_faces_look_at_switch(const uint64_t now_ms) {
-    if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("pose_cull: far faces: %s", g_off_switch.on ? "worked out every frame" : "in turns again");
-    }
+    wsmod_file_switch_follow(&g_off_switch, now_ms,
+                             "pose_cull: far faces: worked out every frame", "pose_cull: far faces: in turns again");
 }
 
 /// Per frame.

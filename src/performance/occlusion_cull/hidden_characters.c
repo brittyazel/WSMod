@@ -46,10 +46,9 @@ void wsmod_hidden_characters_init(const bool count_only) {
 
 /// The switch's change is logged.
 void wsmod_hidden_characters_frame() {
-    if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        wsmod_log("occlusion_cull: hide_characters %s",
-                  g_off_switch.on ? "off (characters behind things are drawn)" : "on again");
-    }
+    wsmod_file_switch_follow(&g_off_switch, GetTickCount64(),
+                             "occlusion_cull: hide_characters off (characters behind things are drawn)",
+                             "occlusion_cull: hide_characters on again");
     g_frames++;
     atomic_store_explicit(&g_leaving_out, !g_count_only && !g_off_switch.on, memory_order_relaxed);
 }

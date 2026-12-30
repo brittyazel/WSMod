@@ -5,6 +5,7 @@
 
 #include "grass_lean.h"
 
+#include "../../utils/vectors.h"
 #include "place_number.h"
 
 #include <math.h>
@@ -115,22 +116,11 @@ const WSModGrassLean* wsmod_grass_lean_of(const uint16_t* path) {
     return nullptr;
 }
 
-/// The cross product.
-///
-/// @param first   One direction.
-/// @param second  The other.
-/// @param result  Receives it.
-static void cross(const float first[3], const float second[3], float result[3]) {
-    result[0] = first[1] * second[2] - first[2] * second[1];
-    result[1] = first[2] * second[0] - first[0] * second[2];
-    result[2] = first[0] * second[1] - first[1] * second[0];
-}
-
 /// Makes a direction 1 long.
 ///
 /// @param vector  The direction.
 static void normalize(float vector[3]) {
-    const float length = sqrtf(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
+    const float length = wsmod_vector_length(vector);
     for (size_t i = 0; i < 3; i++) {
         vector[i] /= length;
     }
@@ -145,9 +135,9 @@ static void normalize(float vector[3]) {
 static PlantAxes plant_axes(const float up[3], const float turn) {
     const float turned_x[3] = {cosf(turn), 0.0f, -sinf(turn)};
     PlantAxes axes;
-    cross(turned_x, up, axes.z);
+    wsmod_vector_cross(turned_x, up, axes.z);
     normalize(axes.z);
-    cross(up, axes.z, axes.x);
+    wsmod_vector_cross(up, axes.z, axes.x);
     return axes;
 }
 

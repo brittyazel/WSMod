@@ -71,10 +71,9 @@ bool wsmod_unseen_props_install(const bool counting) {
 
 /// Logs its change.
 void wsmod_unseen_props_look_at_switch(const uint64_t now_ms) {
-    if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("pose_cull: skip_unseen_shadows %s",
-                  g_off_switch.on ? "off (every prop is drawn into the shadow map)" : "on again");
-    }
+    wsmod_file_switch_follow(&g_off_switch, now_ms,
+                             "pose_cull: skip_unseen_shadows off (every prop is drawn into the shadow map)",
+                             "pose_cull: skip_unseen_shadows on again");
 }
 
 /// Per shadow render: nothing with the game's shadows turned off.

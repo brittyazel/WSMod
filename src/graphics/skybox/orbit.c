@@ -6,6 +6,7 @@
 #include "orbit.h"
 
 #include "../../platform/game/day_clock.h"
+#include "../../utils/vectors.h"
 
 #include <math.h>
 #include <string.h>
@@ -59,17 +60,6 @@ void wsmod_orbit_stand(const WSModOrbit orbit, const float hour, const float beh
     to[2] = along * circle->from[2] + lean * circle->leans[2];
 }
 
-/// The cross product.
-///
-/// @param first   One vector.
-/// @param second  The other.
-/// @param out     Receives `first` x `second`.
-static void cross(const float first[3], const float second[3], float out[3]) {
-    out[0] = first[1] * second[2] - first[2] * second[1];
-    out[1] = first[2] * second[0] - first[0] * second[2];
-    out[2] = first[0] * second[1] - first[1] * second[0];
-}
-
 /// Its straight ahead goes where the moon is, and its axis where the circle's is: across what is on it and what will be
 /// a quarter around.
 void wsmod_orbit_band(const WSModOrbit orbit, const float hour, const float own[3], const float width,
@@ -78,13 +68,13 @@ void wsmod_orbit_band(const WSModOrbit orbit, const float hour, const float own[
     float quarter_on[3];
     wsmod_orbit_stand(orbit, hour, 0.0f, world[1]);
     wsmod_orbit_stand(orbit, hour + 6.0f, 0.0f, quarter_on);
-    cross(world[1], quarter_on, world[0]);
+    wsmod_vector_cross(world[1], quarter_on, world[0]);
     if (world[0][1] < 0.0f) {
         for (int axis = 0; axis < 3; axis++) {
             world[0][axis] = -world[0][axis];
         }
     }
-    cross(world[0], world[1], world[2]);
+    wsmod_vector_cross(world[0], world[1], world[2]);
     // the same three in the model: ahead is { 0, 0, -1 }, less what of it is along the axis
     float mine[3][3];
     memcpy(mine[0], own, sizeof mine[0]);
@@ -92,7 +82,7 @@ void wsmod_orbit_band(const WSModOrbit orbit, const float hour, const float own[
     mine[1][0] = own[2] * own[0] / level;
     mine[1][1] = own[2] * own[1] / level;
     mine[1][2] = (own[2] * own[2] - 1.0f) / level;
-    cross(mine[0], mine[1], mine[2]);
+    wsmod_vector_cross(mine[0], mine[1], mine[2]);
     const float sizes[3] = {width, 1.0f, 1.0f};
     memset(matrix, 0, 16 * sizeof matrix[0]);
     for (int row = 0; row < 3; row++) {
@@ -124,7 +114,7 @@ static void write_turned(const float axes[3][3], const float degrees, float matr
         const float* from = axes[row];
         const float along = from[0] * axis[0] + from[1] * axis[1] + from[2] * axis[2];
         float across[3];
-        cross(axis, from, across);
+        wsmod_vector_cross(axis, from, across);
         for (int k = 0; k < 3; k++) {
             matrix[row * 4 + k] = from[k] * cosine + across[k] * sine + axis[k] * along * (1.0f - cosine);
         }
@@ -140,7 +130,7 @@ void wsmod_orbit_on_suns_circle(const float past_top, float to[3]) {
 /// At its highest it is due north, its side to the east; then turned.
 void wsmod_orbit_far(const float past_top, const float size, float matrix[16]) {
     float axes[3][3] = {{1.0f, 0.0f, 0.0f}, {0.0f, sinf(TOP * RADIANS), -cosf(TOP * RADIANS)}, {}};
-    cross(axes[0], axes[1], axes[2]);
+    wsmod_vector_cross(axes[0], axes[1], axes[2]);
     for (int k = 0; k < 3; k++) {
         axes[0][k] *= size;
         axes[2][k] *= size;

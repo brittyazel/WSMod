@@ -8,24 +8,9 @@
 
 #include "byte_pattern.h"
 
-#include <ctype.h>
+#include "text.h"
 
-/// Converts one hexadecimal character.
-///
-/// @param character  The character.
-/// @return Its value 0-15, or -1 if it is not a hex digit.
-static int hex_digit(char character) {
-    if (character >= '0' && character <= '9') {
-        return character - '0';
-    }
-    if (character >= 'a' && character <= 'f') {
-        return character - 'a' + 10;
-    }
-    if (character >= 'A' && character <= 'F') {
-        return character - 'A' + 10;
-    }
-    return -1;
-}
+#include <ctype.h>
 
 /// Parses pattern text into bytes plus a wildcard mask, one two-character token at a time.
 bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out) {
@@ -55,8 +40,8 @@ bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out) {
             out->mask[out->len] = 0x00;
         }
         else {
-            int high = hex_digit(hi);
-            int low = hex_digit(lo);
+            int high = wsmod_text_hex_digit(hi);
+            int low = wsmod_text_hex_digit(lo);
             if (high < 0 || low < 0) {
                 return false;
             }

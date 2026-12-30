@@ -19,9 +19,8 @@ void wsmod_shadow_switch_install() {
 
 /// Looks for the file.
 void wsmod_shadow_switch_frame_end() {
-    if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        wsmod_log("shadows: %s", g_off_switch.on ? "off (wsmod\\shadows_off is there)" : "on again");
-    }
+    wsmod_file_switch_follow(&g_off_switch, GetTickCount64(),
+                             "shadows: off (wsmod\\shadows_off is there)", "shadows: on again");
 }
 
 /// As last looked for.

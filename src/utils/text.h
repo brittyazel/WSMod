@@ -37,6 +37,23 @@ void wsmod_text_strip_comment(char* line);
 /// @return Negative, zero, or positive, like strcmp.
 [[nodiscard]] int wsmod_text_compare_nocase(const char* left, const char* right);
 
+/// Call to read a hex digit.
+///
+/// @param letter  The character.
+/// @return Its value, 0 to 15, or -1 if it is none.
+[[nodiscard]] static inline int wsmod_text_hex_digit(const char letter) {
+    if (letter >= '0' && letter <= '9') {
+        return letter - '0';
+    }
+    if (letter >= 'a' && letter <= 'f') {
+        return letter - 'a' + 10;
+    }
+    if (letter >= 'A' && letter <= 'F') {
+        return letter - 'A' + 10;
+    }
+    return -1;
+}
+
 /// Call to make a letter of the game's names small.
 ///
 /// @param letter  It, or any other sign: that stays as it is.

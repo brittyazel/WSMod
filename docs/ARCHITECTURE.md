@@ -72,6 +72,7 @@ Four layers, each allowed to use only those above it in this list:
 | `text` | trim / comment stripping / case-insensitive compare |
 | `interval` | something done once every so often (a debug log's sums), by a clock the caller reads |
 | `fields` | reading a pointer or a number that one of the game's objects keeps |
+| `vectors` | arithmetic with vectors of three numbers: dot and cross product, length, distance |
 | `shadow_reach` | whether the shadow a box casts can show: whether the box, or the space its shadow falls through, can be in the camera's frustum and near enough to it |
 | `handover` | from one direction of the light to another far from it: the old one's light goes out, the new one is taken in the dark and comes up (`game/sky_light`) |
 | `shader_code` | step over the instructions of a compiled shader, follow a temporary register through them, and write new ones (`terrain_detail`) |

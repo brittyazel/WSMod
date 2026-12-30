@@ -36,17 +36,6 @@ static atomic_uint g_turned; ///< Plants turned on.
 static atomic_uint g_raised; ///< Tufts tipped up.
 static bool g_logged; ///< Main thread.
 
-/// Reads a number out of a plant or a record.
-///
-/// @param object  It.
-/// @param offset  Where.
-/// @return The number.
-static float float_at(const uint8_t* object, const size_t offset) {
-    float number;
-    memcpy(&number, object + offset, sizeof number);
-    return number;
-}
-
 /// Gets the path of a plant's model.
 ///
 /// @param plant  The plant, or nullptr.
@@ -70,8 +59,8 @@ static size_t find_changed(const uint8_t* result, ChangedPlant found[WSMOD_SQUAR
             if (path == nullptr) {
                 continue;
             }
-            const float from = float_at(plant, PLANT_TURN_FROM);
-            const float to = float_at(plant, PLANT_TURN_TO);
+            const float from = wsmod_float_at(plant, PLANT_TURN_FROM);
+            const float to = wsmod_float_at(plant, PLANT_TURN_TO);
             const ChangedPlant one = {
                     .plant = plant,
                     .lean = wsmod_grass_lean_of(path),
@@ -93,7 +82,7 @@ static size_t find_changed(const uint8_t* result, ChangedPlant found[WSMOD_SQUAR
 static void turn_placed(uint8_t* placed, const float most) {
     float position[3];
     memcpy(position, placed + WSMOD_PLACED_POSITION, sizeof position);
-    const float turn = float_at(placed, WSMOD_PLACED_TURN) +
+    const float turn = wsmod_float_at(placed, WSMOD_PLACED_TURN) +
         most * wsmod_place_number(position, WSMOD_PLACE_NUMBER_TURN);
     memcpy(placed + WSMOD_PLACED_TURN, &turn, sizeof turn);
 }

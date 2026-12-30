@@ -247,47 +247,6 @@ static uint32_t loader_read_header_detour(void* loader) {
     return result;
 }
 
-// ---- the off switch -----------------------------------------------------------------------------------------------
-
-/// Looks for the off switch's file.
-///
-/// @return Whether it came or went.
-static bool look_at_switch() {
-    return wsmod_file_switch_changed(&g_off_switch, GetTickCount64());
-}
-
-/// The off switch's thread.
-///
-/// @param unused  Nothing.
-/// @return Nothing: it runs until the game exits.
-static DWORD WINAPI watch_loop(void* unused) {
-    (void)unused;
-    for (;;) {
-        Sleep(WSMOD_FILE_LOOK_INTERVAL_MS);
-        if (look_at_switch()) {
-            wsmod_log("texture_jobs: %s", wsmod_loader_jobs_off()
-                                              ? "off (" OFF_SWITCH_PATH " is there): new loads run on the game's jobs"
-                                              : "on again");
-        }
-    }
-    return 0;
-}
-
-/// Sets the off switch up, looks at it for the first time, and starts its thread.
-static void start_switch() {
-    if (!wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH)) {
-        wsmod_log("texture_jobs: no off switch (the path could not be made)");
-        return;
-    }
-    (void)look_at_switch();
-    const HANDLE watcher = CreateThread(nullptr, 0, watch_loop, nullptr, 0, nullptr);
-    if (watcher == nullptr) {
-        wsmod_log("texture_jobs: no thread for the off switch (error %lu)", GetLastError());
-        return;
-    }
-    CloseHandle(watcher);
-}
-
 // ---- start-up -----------------------------------------------------------------------------------------------------
 
 /// Checks the bytes at the start of each function.
@@ -306,7 +265,9 @@ bool wsmod_loader_jobs_install(const bool counting) {
     g_make_texture_vtable = base + MAKE_TEXTURE_WORK_VTABLE_RVA;
     g_file_read_vtable = base + FILE_READ_WORK_VTABLE_RVA;
     g_counting = counting;
-    start_switch();
+    wsmod_file_switch_follow_alone(&g_off_switch, OFF_SWITCH_PATH,
+                                   "texture_jobs: off (" OFF_SWITCH_PATH " is there): new loads run on the game's jobs",
+                                   "texture_jobs: on again");
 
     WSModHookList hooks = {};
     wsmod_hook_list_add(&hooks, REPORT_RESULT_RVA, (void*)report_detour, (void**)&g_real_report);

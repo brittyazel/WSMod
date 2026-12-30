@@ -161,17 +161,6 @@ __asm__(
     "    jmp *g_games_way(%rip)\n"
 );
 
-/// Reads a number of the game's.
-///
-/// @param object  The object.
-/// @param at      Where in it.
-/// @return It.
-static float number_at(const uint8_t* object, const size_t at) {
-    float number;
-    memcpy(&number, object + at, sizeof number);
-    return number;
-}
-
 /// Reads a whole number of the game's.
 ///
 /// @param object  The object.
@@ -191,7 +180,7 @@ static void read_body(const uint8_t* thing, WSModBody* body) {
     memcpy(body->min, thing + THING_MIN, sizeof body->min);
     memcpy(body->max, thing + THING_MAX, sizeof body->max);
     memcpy(body->center, thing + THING_CENTER, sizeof body->center);
-    body->radius = number_at(thing, THING_RADIUS);
+    body->radius = wsmod_float_at(thing, THING_RADIUS);
 }
 
 /// Finds a loaded square that is finished.
@@ -235,11 +224,11 @@ static void look_up(const uint8_t* scene, const uint8_t* thing, const WSModBody*
             const uint8_t* link = square ? first_link(square) : nullptr;
             for (; link; link = wsmod_pointer_at(link + WSMOD_LINK_NEXT)) {
                 const uint8_t* other = wsmod_pointer_at(link + WSMOD_LINK_PROP);
-                if (!other || other == thing || number_at(other, THING_RADIUS) <= whole->radius) {
+                if (!other || other == thing || wsmod_float_at(other, THING_RADIUS) <= whole->radius) {
                     continue;
                 }
-                const bool shows_nothing = number_at(other, THING_SOLID) == 0.0f &&
-                    number_at(other, THING_SOLID_TOO) == 0.0f;
+                const bool shows_nothing = wsmod_float_at(other, THING_SOLID) == 0.0f &&
+                    wsmod_float_at(other, THING_SOLID_TOO) == 0.0f;
                 if (shows_nothing) {
                     continue;
                 }
@@ -380,9 +369,9 @@ static bool behind_ground(const uint8_t* scene, const uint8_t* square, const uin
     if (count_at(scene, SCENE_HIDDEN_BY_GROUND) == 0) {
         return false;
     }
-    const float above = number_at(thing, THING_TOP) - number_at(scene, WSMOD_SCENE_EYE + sizeof(float));
-    const float counts = number_at(square, above <= 0.0f ? SQUARE_BELOW : SQUARE_ABOVE);
-    return above * counts < number_at(square, SQUARE_SEEN_FROM);
+    const float above = wsmod_float_at(thing, THING_TOP) - wsmod_float_at(scene, WSMOD_SCENE_EYE + sizeof(float));
+    const float counts = wsmod_float_at(square, above <= 0.0f ? SQUARE_BELOW : SQUARE_ABOVE);
+    return above * counts < wsmod_float_at(square, SQUARE_SEEN_FROM);
 }
 
 /// Puts a thing or a square at the head of a list, or takes it off one: the links are the same.
@@ -437,7 +426,7 @@ static void add_parts_behind(uint8_t* scene) {
             if (!thing) {
                 continue;
             }
-            const bool large = number_at(thing, THING_RADIUS) >= LEAST_PART_RADIUS_M;
+            const bool large = wsmod_float_at(thing, THING_RADIUS) >= LEAST_PART_RADIUS_M;
             const bool listed = wsmod_pointer_at(thing + THING_LISTED_BY) != nullptr;
             const bool out_of_doors = count_at(thing, THING_OUT_OF_DOORS) != 0;
             if (large && !listed && out_of_doors && !behind_ground(scene, square, thing) &&
@@ -466,11 +455,11 @@ static void note_late(const uint8_t* scene) {
 /// @param scene  The scene.
 static void list_squares_detour(uint8_t* scene) {
     g_behind_count = 0;
-    if (scene != g_scene || number_at(scene, SCENE_BY_SIZE) == 0.0f) {
+    if (scene != g_scene || wsmod_float_at(scene, SCENE_BY_SIZE) == 0.0f) {
         g_real_list_squares(scene);
         return;
     }
-    const float view_m = number_at(scene, SCENE_VIEW_DISTANCE);
+    const float view_m = wsmod_float_at(scene, SCENE_VIEW_DISTANCE);
     const float listed_m = view_m + LIST_MORE_M;
     memcpy(scene + SCENE_VIEW_DISTANCE, &listed_m, sizeof listed_m);
     g_real_list_squares(scene);
@@ -535,9 +524,9 @@ bool wsmod_object_list_install() {
 /// @param scene  The scene.
 /// @return It, or 0 if that is not known.
 static float distance_per_radius(const uint8_t* scene) {
-    const float scale = number_at(scene, SCENE_SCALE);
+    const float scale = wsmod_float_at(scene, SCENE_SCALE);
     const float percent = wsmod_game_setting_number(g_least_size);
-    if (number_at(scene, SCENE_BY_SIZE) == 0.0f || !(scale > 0.0f) || !(percent > 0.0f)) {
+    if (wsmod_float_at(scene, SCENE_BY_SIZE) == 0.0f || !(scale > 0.0f) || !(percent > 0.0f)) {
         return 0.0f;
     }
     return 2.0f * scale / (percent * PER_PERCENT);
@@ -549,7 +538,7 @@ void wsmod_object_list_frame(const uint8_t* scene) {
     if (per_radius > 0.0f) {
         g_reach.per_radius = per_radius; // else the last: another view than the camera's may have been drawn last
     }
-    const float view_m = g_installed && scene ? number_at(scene, SCENE_VIEW_DISTANCE) : 0.0f;
+    const float view_m = g_installed && scene ? wsmod_float_at(scene, SCENE_VIEW_DISTANCE) : 0.0f;
     if (!(g_reach.per_radius > 0.0f) || !(view_m > 0.0f)) {
         g_scene = nullptr;
         g_views.count = 0;

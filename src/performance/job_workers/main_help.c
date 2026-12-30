@@ -96,16 +96,6 @@ static DWORD g_main_thread;
 static int g_depth;
 static WSModFileSwitch g_off_switch;
 
-/// Reads a field of the game's.
-///
-/// @param at  Where it is.
-/// @return Its value.
-static uint32_t u32_at(const uint8_t* at) {
-    uint32_t value;
-    memcpy(&value, at, sizeof value);
-    return value;
-}
-
 /// The state of a job (+0x28).
 ///
 /// @param job  The job.
@@ -132,10 +122,10 @@ static uint8_t* take_instance(uint8_t* system, void* semaphore, uint32_t* instan
     g_lock(&holder, system + SYSTEM_LOCK);
     uint8_t* job = g_pick(system + SYSTEM_QUEUES);
     if (job) {
-        const uint32_t taken = u32_at(job + JOB_TAKEN);
+        const uint32_t taken = wsmod_number_at(job, JOB_TAKEN);
         const uint32_t now = taken + 1;
         memcpy(job + JOB_TAKEN, &now, sizeof now);
-        if (now == u32_at(job + JOB_INSTANCES)) {
+        if (now == wsmod_number_at(job, JOB_INSTANCES)) {
             wsmod_set_pointer_at(system + SYSTEM_CURRENT, nullptr);
         }
         *instance = taken;
@@ -199,11 +189,9 @@ static uint64_t worker_job_wait_detour(uint8_t* job, WSModGameTimeLimit* limit) 
         return g_real_wait(job, limit);
     }
     const uint64_t now = GetTickCount64();
-    if (wsmod_file_switch_changed(&g_off_switch, now)) {
-        wsmod_log("job_workers: %s", g_off_switch.on
-                                         ? "the main thread waits for its jobs as before (wsmod\\main_helps_off)"
-                                         : "the main thread runs the jobs it waits for again");
-    }
+    wsmod_file_switch_follow(&g_off_switch, now,
+                             "job_workers: the main thread waits for its jobs as before (wsmod\\main_helps_off)",
+                             "job_workers: the main thread runs the jobs it waits for again");
     wsmod_work_log_tick();
     if (!g_off_switch.on && limit->ms < 0 && g_depth < MAX_DEPTH && job_state(job) == WSMOD_JOB_QUEUED) {
         g_depth++;

@@ -191,45 +191,6 @@ static uint64_t wait_detour(Event* event, const uint32_t timeout_ms) {
     return wsmod_signal_gate_wait(&event->gate, (int32_t)timeout_ms, &HOST) ? 1 : 0;
 }
 
-/// Looks for the off switch's file.
-///
-/// @return Whether it came or went.
-static bool look_at_switch() {
-    return wsmod_file_switch_changed(&g_off_switch, GetTickCount64());
-}
-
-/// The off switch's thread.
-///
-/// @param unused  Nothing.
-/// @return Nothing: it runs until the game exits.
-static DWORD WINAPI watch_loop(void* unused) {
-    (void)unused;
-    for (;;) {
-        Sleep(WSMOD_FILE_LOOK_INTERVAL_MS);
-        if (look_at_switch()) {
-            wsmod_log("job_signals: %s", g_off_switch.on
-                                             ? "off (" OFF_SWITCH_PATH " is there): new jobs get a system event"
-                                             : "on again");
-        }
-    }
-    return 0;
-}
-
-/// Sets the off switch up, looks at it for the first time, and starts its thread.
-static void start_switch() {
-    if (!wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH)) {
-        wsmod_log("job_signals: no off switch (the path could not be made)");
-        return;
-    }
-    (void)look_at_switch();
-    const HANDLE watcher = CreateThread(nullptr, 0, watch_loop, nullptr, 0, nullptr);
-    if (watcher == nullptr) {
-        wsmod_log("job_signals: no thread for the off switch (error %lu)", GetLastError());
-        return;
-    }
-    CloseHandle(watcher);
-}
-
 /// Checks the game's code, then hooks the maker, set, reset, and wait as one, so they take effect together or not at
 /// all: without the maker the others would read the word of events it never wrote.
 ///
@@ -255,7 +216,9 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         wsmod_log("job_signals: the game's events are not in its image, nothing changed");
         return;
     }
-    start_switch();
+    wsmod_file_switch_follow_alone(&g_off_switch, OFF_SWITCH_PATH,
+                                   "job_signals: off (" OFF_SWITCH_PATH " is there): new jobs get a system event",
+                                   "job_signals: on again");
     WSModHookList hooks = {};
     wsmod_hook_list_add(&hooks, EVENT_MAKE_RVA, (void*)make_detour, (void**)&g_real_make);
     wsmod_hook_list_add(&hooks, EVENT_SET_RVA, (void*)set_detour, (void**)&g_real_set);

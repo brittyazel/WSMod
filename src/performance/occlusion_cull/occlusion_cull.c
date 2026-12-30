@@ -446,9 +446,8 @@ static uint64_t main_view_detour(uint8_t* scene) {
         return g_real_main_view(scene);
     }
     const ULONGLONG now = GetTickCount64();
-    if (wsmod_file_switch_changed(&g_off_switch, now)) {
-        wsmod_log("occlusion_cull: %s", g_off_switch.on ? "off (wsmod\\occlusion_cull_off is there)" : "on again");
-    }
+    wsmod_file_switch_follow(&g_off_switch, now,
+                             "occlusion_cull: off (wsmod\\occlusion_cull_off is there)", "occlusion_cull: on again");
     // off by the switch: no map and no capture, so the comparison is with the game as it is
     if (g_off_switch.on) {
         if (g_options.debug_log_counts) {

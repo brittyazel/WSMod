@@ -188,9 +188,8 @@ static void before_present(IDXGISwapChain* swap_chain) {
         g_screen_width = desc.BufferDesc.Width;
         g_screen_height = desc.BufferDesc.Height;
     }
-    if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        wsmod_log("cmaa2: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there): the game's FXAA" : "back on");
-    }
+    wsmod_file_switch_follow(&g_off_switch, GetTickCount64(),
+                             "cmaa2: off (" OFF_SWITCH_PATH " is there): the game's FXAA", "cmaa2: back on");
 }
 
 /// When the game makes its device: kept for the passes.

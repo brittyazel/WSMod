@@ -228,6 +228,54 @@ bool wsmod_file_text_changed(WSModFileText* file, const uint64_t now_ms) {
     return changed;
 }
 
+/// What a thread that follows a switch is given.
+typedef struct {
+    WSModFileSwitch* file_switch;
+    const char* when_on;
+    const char* when_off;
+} Followed;
+
+/// A thread that follows a switch: sleeps and looks, for as long as the process runs.
+///
+/// @param parameter  Its Followed, which it keeps.
+/// @return Never returns.
+static DWORD WINAPI follow_thread(LPVOID parameter) {
+    const Followed* followed = parameter;
+    while (true) {
+        Sleep(WSMOD_FILE_LOOK_INTERVAL_MS);
+        wsmod_file_switch_follow(followed->file_switch, GetTickCount64(), followed->when_on, followed->when_off);
+    }
+    // C23's unreachable() is not in MinGW-w64's <stddef.h>
+    __builtin_unreachable();
+}
+
+/// Allocates the thread's Followed (never freed once the thread runs). The first look is not logged: the feature says
+/// at its start how the switch is.
+bool wsmod_file_switch_follow_alone(WSModFileSwitch* file_switch, const char* relative, const char* when_on,
+                                    const char* when_off) {
+    if (!wsmod_file_switch_init(file_switch, relative)) {
+        wsmod_log("files: no switch %s (the path could not be made)", relative);
+        return false;
+    }
+    (void)wsmod_file_switch_changed(file_switch, GetTickCount64());
+    Followed* followed = malloc(sizeof *followed);
+    if (!followed) {
+        wsmod_log("files: no memory to follow %s", relative);
+        return false;
+    }
+    followed->file_switch = file_switch;
+    followed->when_on = when_on;
+    followed->when_off = when_off;
+    const HANDLE thread = CreateThread(nullptr, 0, follow_thread, followed, 0, nullptr);
+    if (!thread) {
+        wsmod_log("files: could not start the thread that follows %s (error %lu)", relative, GetLastError());
+        free(followed);
+        return false;
+    }
+    CloseHandle(thread);
+    return true;
+}
+
 /// What a watcher thread is given.
 typedef struct {
     WSModFileSwitch* file_switch;

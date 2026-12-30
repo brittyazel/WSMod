@@ -60,7 +60,7 @@ typedef uint64_t EventWait(Event* event, uint32_t timeout_ms);
 
 static uint8_t* g_image;
 static bool g_known_build;
-static atomic_bool g_off; ///< The off switch's file is there.
+static WSModFileSwitch* g_off_switch; ///< The feature's.
 static char g_log[2048]; ///< Every line so far.
 static atomic_int g_objects; ///< Event objects there are.
 static atomic_int g_handles; ///< System events there are.
@@ -204,18 +204,13 @@ bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const c
     return true;
 }
 
-/// Nothing to set up.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, const char* relative) {
+/// Keeps the switch, for the test to turn, in place of a thread that looks for its file.
+bool wsmod_file_switch_follow_alone(WSModFileSwitch* file_switch, const char* relative, const char* when_on,
+                                    const char* when_off) {
     CHECK(strcmp(relative, "wsmod\\job_signals_off") == 0);
+    CHECK(strstr(when_on, "job_signals: off") == when_on && strcmp(when_off, "job_signals: on again") == 0);
+    g_off_switch = file_switch;
     return true;
-}
-
-/// As the test says.
-bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
-    const bool off = atomic_load(&g_off);
-    const bool changed = file_switch->on != off;
-    file_switch->on = off;
-    return changed;
 }
 
 // the tests
@@ -391,7 +386,7 @@ static DWORD WINAPI asker(void* unused) {
 /// @return 0.
 static DWORD WINAPI switcher(void* stop) {
     while (WaitForSingleObject(stop, 20) != WAIT_OBJECT_0) {
-        atomic_store(&g_off, !atomic_load(&g_off));
+        atomic_store(&g_off_switch->on, !atomic_load(&g_off_switch->on));
     }
     return 0;
 }
@@ -425,11 +420,9 @@ static void test_jobs() {
 
 /// The off switch: a new job gets a system event, one from before keeps doing without.
 static void test_off_switch() {
-    atomic_store(&g_off, false);
-    Sleep(WSMOD_FILE_LOOK_INTERVAL_MS * 2);
+    atomic_store(&g_off_switch->on, false);
     Event* before = job_event();
-    atomic_store(&g_off, true);
-    Sleep(WSMOD_FILE_LOOK_INTERVAL_MS * 2);
+    atomic_store(&g_off_switch->on, true);
     Event* off = job_event();
     CHECK(before->handle == nullptr && off->handle != nullptr);
     CHECK(g_set(before) == 1 && g_wait(before, INFINITE) == 1);
@@ -437,7 +430,6 @@ static void test_off_switch() {
     CHECK(g_wait(off, INFINITE) == 1);
     game_release(before);
     game_release(off);
-    CHECK(strstr(g_log, "new jobs get a system event") != nullptr);
 }
 
 /// Runs every test.

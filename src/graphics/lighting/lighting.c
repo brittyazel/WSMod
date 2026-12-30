@@ -62,16 +62,13 @@ static void set_lights() {
 /// @param context  The game's immediate context.
 static void frame_lit(ID3D11DeviceContext* context) {
     const uint64_t now_ms = GetTickCount64();
-    if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("lighting: %s", g_off_switch.on
-                                      ? "off, the light is the game's (" OFF_SWITCH_PATH " is there)"
-                                      : "back on");
-        set_lights();
-    }
-    if (wsmod_file_switch_changed(&g_room_glow_switch, now_ms)) {
-        wsmod_log("lighting: %s", g_room_glow_switch.on
-                                      ? "rooms glow as in the game (" ROOM_GLOW_SWITCH_PATH " is there)"
-                                      : "less light glows in rooms again");
+    const bool turned = wsmod_file_switch_follow(&g_off_switch, now_ms,
+                                                 "lighting: off, the light is the game's (" OFF_SWITCH_PATH
+                                                 " is there)", "lighting: back on");
+    const bool glow_turned = wsmod_file_switch_follow(&g_room_glow_switch, now_ms,
+                                                      "lighting: rooms glow as in the game (" ROOM_GLOW_SWITCH_PATH
+                                                      " is there)", "lighting: less light glows in rooms again");
+    if (turned || glow_turned) {
         set_lights();
     }
     const bool in_world = wsmod_world_player() != nullptr;

@@ -5,27 +5,12 @@
 
 #include "message_patch.h"
 
+#include "../../utils/text.h"
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-/// Value of one hex digit, or -1.
-///
-/// @param letter  The character.
-/// @return 0 to 15, or -1 if `letter` is not a hex digit.
-static int hex_value(const char letter) {
-    if (letter >= '0' && letter <= '9') {
-        return letter - '0';
-    }
-    if (letter >= 'a' && letter <= 'f') {
-        return letter - 'a' + 10;
-    }
-    if (letter >= 'A' && letter <= 'F') {
-        return letter - 'A' + 10;
-    }
-    return -1;
-}
 
 /// Reads one edit such as `0x10=2a000000` (no commas, no surrounding spaces).
 ///
@@ -44,8 +29,8 @@ static bool parse_edit(const char* text, WSModPatchEdit* edit, char* err, const 
     edit->offset = (uint32_t)offset;
     edit->length = 0;
     for (const char* digits = end + 1; *digits; digits += 2) {
-        const int high = hex_value(digits[0]);
-        const int low = high < 0 ? -1 : hex_value(digits[1]);
+        const int high = wsmod_text_hex_digit(digits[0]);
+        const int low = high < 0 ? -1 : wsmod_text_hex_digit(digits[1]);
         if (low < 0 || edit->length >= WSMOD_PATCH_MAX_EDIT_BYTES) {
             snprintf(err, err_size, "bytes must be 1 to %llu whole bytes of hex digits: %s",
                      (unsigned long long)WSMOD_PATCH_MAX_EDIT_BYTES, text);

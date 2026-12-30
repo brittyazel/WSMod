@@ -63,9 +63,8 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
         return;
     }
     const uint64_t now_ms = GetTickCount64();
-    if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("distance_render: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
-    }
+    wsmod_file_switch_follow(&g_off_switch, now_ms,
+                             "distance_render: off (" OFF_SWITCH_PATH " is there)", "distance_render: back on");
     const bool on = !g_off_switch.on && wsmod_world_player() != nullptr;
     if (on && g_land_known) {
         wsmod_map_squares_update(g_context, wsmod_world_scene());

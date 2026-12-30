@@ -5,6 +5,8 @@
 
 #include "object_arrival.h"
 
+#include "../../utils/vectors.h"
+
 #include <math.h>
 
 /// Viewpoints nearer to the last one than this are not kept: so many reach back far enough at any frame rate.
@@ -12,18 +14,6 @@ static constexpr double LEAST_APART_MS = 2.5;
 static_assert(LEAST_APART_MS * (WSMOD_VIEWPOINTS - 2) > WSMOD_ARRIVAL_MS);
 /// Nobody travels so far in ARRIVAL_MS, in meters: that is a jump to another place, where everything is new.
 static constexpr float JUMP_M = 150.0f;
-
-/// How far two places are apart.
-///
-/// @param first   One.
-/// @param second  The other.
-/// @return The distance.
-static float apart(const float first[3], const float second[3]) {
-    const float x = first[0] - second[0];
-    const float y = first[1] - second[1];
-    const float z = first[2] - second[2];
-    return sqrtf(x * x + y * y + z * z);
-}
 
 /// The place between two.
 ///
@@ -65,8 +55,8 @@ void wsmod_viewpoints_note(WSModViewpoints* views, const WSModViewpoint* now) {
     if (!find_before(views, &views->before)) {
         views->before = *now;
     }
-    const float middle_moved = apart(now->middle, views->before.middle);
-    const float eye_moved = apart(now->eye, views->before.eye);
+    const float middle_moved = wsmod_vector_distance(now->middle, views->before.middle);
+    const float eye_moved = wsmod_vector_distance(now->eye, views->before.eye);
     views->moved = middle_moved > eye_moved ? middle_moved : eye_moved;
     if (!(views->moved < JUMP_M)) {
         views->before = *now;
@@ -110,7 +100,7 @@ float wsmod_edge_distance(const WSModViewpoint* view, const WSModBody* body) {
 
 /// The same.
 float wsmod_center_distance(const WSModViewpoint* view, const WSModBody* body) {
-    return apart(body->center, view->eye);
+    return wsmod_vector_distance(body->center, view->eye);
 }
 
 /// How much larger than its part a thing can be: the crates in a tower's yard come up by themselves.

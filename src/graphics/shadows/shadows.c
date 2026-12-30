@@ -104,10 +104,9 @@ static WSModFileSwitch g_far_shadows_switch;
 
 /// At the end of each frame: tells game/scene_view how far shadows show, for the next map.
 static void tell_shadow_distance() {
-    if (wsmod_file_switch_changed(&g_far_shadows_switch, GetTickCount64())) {
-        wsmod_log("shadows: what casts only past where shadows show is %s",
-                  g_far_shadows_switch.on ? "drawn into the map" : "left out of the map again");
-    }
+    wsmod_file_switch_follow(&g_far_shadows_switch, GetTickCount64(),
+                             "shadows: what casts only past where shadows show is drawn into the map",
+                             "shadows: what casts only past where shadows show is left out of the map again");
     const bool limited = !g_far_shadows_switch.on && !wsmod_shadow_switch_off();
     wsmod_scene_view_set_shadow_distance(limited ? g_distance_m : 0.0f);
 }

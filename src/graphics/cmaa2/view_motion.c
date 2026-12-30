@@ -6,6 +6,7 @@
 #include "view_motion.h"
 
 #include "../../platform/game/world.h"
+#include "../../utils/vectors.h"
 
 #include <math.h>
 #include <string.h>
@@ -32,21 +33,12 @@ WSModSeen wsmod_seen_from(const uint8_t* scene) {
     return seen;
 }
 
-/// Two directions along each other.
-///
-/// @param first   One.
-/// @param second  The other.
-/// @return Their product.
-static float dot(const float first[3], const float second[3]) {
-    return first[0] * second[0] + first[1] * second[1] + first[2] * second[2];
-}
-
 /// What is seen at x, y is, for each meter along the view, forward, x across, and y up from the camera; then on by how
 /// far the camera moved, and through the last frame's matrix.
 bool wsmod_view_motion(const WSModSeen* now, const WSModSeen* before, float rows[3][4]) {
     float ways[3][3]; // across, up, and forward, for a meter along the view
     for (size_t i = 0; i < 3; i++) {
-        const float squared = dot(now->to_clip[i], now->to_clip[i]);
+        const float squared = wsmod_vector_dot(now->to_clip[i], now->to_clip[i]);
         if (!(squared > 1e-6f) || !isfinite(squared)) {
             return false;
         }
@@ -58,14 +50,14 @@ bool wsmod_view_motion(const WSModSeen* now, const WSModSeen* before, float rows
     for (size_t axis = 0; axis < 3; axis++) {
         moved[axis] = now->eye[axis] - before->eye[axis];
     }
-    if (!(dot(moved, moved) < JUMP_M * JUMP_M)) {
+    if (!(wsmod_vector_dot(moved, moved) < JUMP_M * JUMP_M)) {
         return false;
     }
     for (size_t row = 0; row < 3; row++) {
         for (size_t i = 0; i < 3; i++) {
-            rows[row][i] = dot(before->to_clip[row], ways[i]);
+            rows[row][i] = wsmod_vector_dot(before->to_clip[row], ways[i]);
         }
-        rows[row][3] = dot(before->to_clip[row], moved);
+        rows[row][3] = wsmod_vector_dot(before->to_clip[row], moved);
     }
     return true;
 }

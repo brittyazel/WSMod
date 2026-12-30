@@ -9,6 +9,8 @@
 #ifndef WSMOD_FILES_H
 #define WSMOD_FILES_H
 
+#include "log.h"
+
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -90,6 +92,33 @@ typedef struct {
 /// @param now_ms       The time now, in milliseconds (GetTickCount64).
 /// @return True when `on` changed.
 [[nodiscard]] bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, uint64_t now_ms);
+
+/// Call in place of wsmod_file_switch_changed for a switch whose coming and going is to be logged.
+///
+/// @param file_switch  The switch.
+/// @param now_ms       The time now, in milliseconds (GetTickCount64).
+/// @param when_on      The line for the log when its file came.
+/// @param when_off     And when it went.
+/// @return True when `on` changed.
+static inline bool wsmod_file_switch_follow(WSModFileSwitch* file_switch, const uint64_t now_ms, const char* when_on,
+                                            const char* when_off) {
+    const bool changed = wsmod_file_switch_changed(file_switch, now_ms);
+    if (changed) {
+        wsmod_log("%s", file_switch->on ? when_on : when_off);
+    }
+    return changed;
+}
+
+/// Call once, in place of wsmod_file_switch_init, for a switch that nothing of the feature's own looks at often enough:
+/// sets it up, looks at it for the first time, and has a thread of its own follow it as long as the process runs.
+///
+/// @param file_switch  The switch; it must live as long as the process (a static one).
+/// @param relative     The file, as for wsmod_file_switch_init.
+/// @param when_on      The line for the log when its file came; it must live as long too.
+/// @param when_off     And when it went.
+/// @return False if the path cannot be made or the thread cannot be started (logged): the switch then never changes.
+bool wsmod_file_switch_follow_alone(WSModFileSwitch* file_switch, const char* relative, const char* when_on,
+                                    const char* when_off);
 
 /// Call the same way for a switch that asks for something once each time its file appears: when it is there, deletes
 /// it.

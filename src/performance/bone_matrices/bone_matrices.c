@@ -49,9 +49,8 @@ static void make_matrix_detour(uint8_t* bone) {
 ///
 /// @param swap_chain  Not used.
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
-    if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        wsmod_log("bone_matrices: %s", g_off_switch.on ? "off: the game works them out" : "on again");
-    }
+    wsmod_file_switch_follow(&g_off_switch, GetTickCount64(),
+                             "bone_matrices: off: the game works them out", "bone_matrices: on again");
 }
 
 static const WSModD3D11Listener LISTENER = {.before_present = before_present};

@@ -56,11 +56,9 @@ bool wsmod_recordable_models_ready() {
 ///
 /// @return True if they can.
 static bool buildings_recordable() {
-    if (wsmod_file_switch_changed(&g_buildings_switch, GetTickCount64())) {
-        wsmod_log("parallel_draws: the buildings are drawn %s", g_buildings_switch.on
-                                                                    ? "on the main thread"
-                                                                    : "on several threads again");
-    }
+    wsmod_file_switch_follow(&g_buildings_switch, GetTickCount64(),
+                             "parallel_draws: the buildings are drawn on the main thread",
+                             "parallel_draws: the buildings are drawn on several threads again");
     return !g_buildings_switch.on && set_up(BUILDING_GUARD_RVA);
 }
 
