@@ -8,8 +8,10 @@
 // that device by another, the listeners are told so and nothing more: the features stay off until the game restarts.
 //
 // Two more sets are hooked only when a listener asks for them (has one of their callbacks), so the others do not pay
-// for them: the immediate context's Dispatch, clears, and copies (when the device is made), and
-// the game's own function that shows a finished frame.
+// for them: the immediate context's Dispatch, clears, and copies (when the device is made), and the game's own function
+// that shows a finished frame.
+//
+// This is all that a feature needs. How it is done is in hooks.c and in the folder hooks/, which is for hooks.c alone.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -25,7 +27,6 @@
 #define COBJMACROS
 #include <windows.h>
 #include <d3d11_1.h>
-
 
 /// Which of the context's draw calls a draw is.
 typedef enum {
@@ -135,13 +136,13 @@ typedef struct {
 } WSModD3D11Listener;
 
 /// Registers a listener (the struct must outlive the process: a static one). The first call hooks
-/// D3D11CreateDevice, and the first that asks for the swap chain hooks the DXGI factory. Call it from a feature's
-/// apply, before the game makes its device.
+/// D3D11CreateDevice, and the first that has before_present the game's function that shows a frame. Call it from a
+/// feature's apply, before the game makes its device.
 ///
 /// @param name      The feature's name, for the log.
 /// @param listener  What to tell it.
 /// @return False if D3D11CreateDevice cannot be hooked or there are too many listeners; the reason is logged. (If only
-///         the DXGI factory cannot be hooked, that is logged, and the listener is registered without the swap chain.)
+///         the function that shows a frame cannot be hooked, that is logged, and before_present is never called.)
 [[nodiscard]] bool wsmod_d3d11_listen(const char* name, const WSModD3D11Listener* listener);
 
 /// Call for each deferred context on which the game's draws are recorded, before the first draw on it: from then
