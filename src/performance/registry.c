@@ -12,6 +12,7 @@
 #include "parallel_draws/parallel_draws.h"
 #include "pose_cull/pose_cull.h"
 #include "script_checks/script_checks.h"
+#include "sky_reflections/sky_reflections.h"
 #include "texture_jobs/texture_jobs.h"
 
 // the order they run in: job_workers first, as it says how many workers the job system gets, which the others'
@@ -25,6 +26,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_texture_jobs_feature,
         &wsmod_script_checks_feature,
         &wsmod_bone_matrices_feature,
+        &wsmod_sky_reflections_feature,
     };
 
 // The sections of a new settings.ini under the PERFORMANCE banner.
@@ -37,6 +39,7 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_texture_jobs_feature,
         &wsmod_script_checks_feature,
         &wsmod_bone_matrices_feature,
+        &wsmod_sky_reflections_feature,
     };
 static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must list every feature in FEATURES");
 

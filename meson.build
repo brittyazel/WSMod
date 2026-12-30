@@ -338,6 +338,8 @@ performance_sources = files(
     'src/performance/script_checks/script_checks.c',
     'src/performance/bone_matrices/bone_matrices.c',
     'src/performance/bone_matrices/bone_matrix.c',
+    'src/performance/sky_reflections/cube_age.c',
+    'src/performance/sky_reflections/sky_reflections.c',
     'src/performance/texture_jobs/job_choice.c',
     'src/performance/texture_jobs/job_log.c',
     'src/performance/texture_jobs/job_pool.c',

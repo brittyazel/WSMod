@@ -53,6 +53,7 @@ does in detail and its settings.
 | [`texture_jobs`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#texture_jobs) | loads textures without crowding the lock that all of the game's threads share |
 | [`script_checks`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#script_checks) | looks less often for scripts that hang |
 | [`bone_matrices`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#bone_matrices) | works out the characters' bones without making the processor wait |
+| [`sky_reflections`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#sky_reflections) | draws the sky that things reflect ten times a second, not in every frame |
 
 All but `job_workers` are still marked experimental. They do the most on DXVK, which we recommend to
 [every Windows player](https://github.com/brittyazel/WSMod/blob/main/docs/DXVK.md).

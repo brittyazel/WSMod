@@ -453,6 +453,15 @@ all threads some work, but is too little to see in the frame rate (82.5 FPS with
 It has no settings; an empty file `wsmod\bone_matrices_off` in the game folder turns it off while the game runs, to
 compare.
 
+### `sky_reflections`
+
+Experimental. Water and metal reflect the sky from a picture that the game draws anew in every frame, though it hardly
+changes, and not at all when you turn the camera. This has it drawn ten times a second. It helps where the graphics
+card is the limit, out in the open (130 to 141 FPS in one place), and hardly in cities.
+
+It has no settings; an empty file `wsmod\sky_reflections_off` in the game folder turns it off while the game runs, to
+compare.
+
 ## Fixes for the game's own mistakes
 
 ### `asset_names`

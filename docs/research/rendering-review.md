@@ -19,7 +19,7 @@ Read [tried-and-dropped.md](tried-and-dropped.md) before building on any of this
 | # | Finding | Kind | How sure | Fix |
 |---|---|---|---|---|
 | 1 | Grass bends less the higher the frame rate: about 6 times less at 165 FPS than at 30 | bug | proven, seen in the game | done: `steady_wind` |
-| 2 | The sky's reflection cube is drawn and filtered anew every frame | waste | proven; cost not measured alone | medium |
+| 2 | The sky's reflection cube is drawn and filtered anew every frame | waste | proven, measured in the game | done: `sky_reflections` |
 | 3 | Model and building shaders can divide 0 by 0 where layers meet; the terrain's are guarded | bug | proven; whether it shows is open | medium |
 | 4 | Particles lose weak forces at high frame rates | bug | proven; whether it shows is open | medium |
 | 5 | Tube-shaped ribbons sort their newest piece by the depth of their oldest | bug | proven; whether it shows is open | two bytes |
@@ -74,11 +74,16 @@ The cube is in the world's directions, not the camera's. `FUN_14025e420` hands t
 (light helper `+0xe0`), and `LightSunSkyPS` turns each reflection by it before it looks it up. So turning the camera
 changes nothing in it, but for sprites that face the camera: only the sky itself does, and that is slow.
 
-An earlier profile had this and the drawing of the sky together at 0.36 to 0.46 ms of the main thread in a city. How
-much of that is the cube is not known, nor what its 114 target changes cost the graphics card.
+**Fixed** on 2026-12-29 by `sky_reflections` (`src/performance/`), which has it drawn every 100 ms. Measured before,
+standing still (Wine, DXVK, Radeon RX 7900 XT), with timestamps around the call:
 
-**Fix.** Leave the call out in most frames, say all but every eighth, and never when the zone or the sky changes. To
-check: clouds and lightning in reflections, water, `skybox`, and a changed time of day. Measure the call alone first.
+| | Main thread | Graphics card | FPS, every frame | FPS, every 100 ms |
+|---|---|---|---|---|
+| Thayd, main thread the limit | 0.25 ms | 0.7 ms | 103.4 | 102.9 |
+| Crowe Outpost, card 97 to 100% busy | 0.45 ms | 0.50 ms | 129.9 | 141.0 |
+
+At Crowe Outpost no window of 5 seconds of the one overlapped with those of the other; in Thayd the difference is
+chance. On the sea at Fool's Hope the reflections looked the same both ways.
 
 ### 3. Layers that divide by zero
 
@@ -286,6 +291,5 @@ operand cannot be 0.
 ## What to do next
 
 1. Finding 5: two bytes. It needs an effect that shows it, to compare.
-2. Measure `FUN_1407cd580` alone, on the main thread and on the card, before building anything for finding 2.
-3. A test build that paints the pixels of finding 3.
-4. Finding 6 on Windows without DXVK.
+2. A test build that paints the pixels of finding 3.
+3. Finding 6 on Windows without DXVK.

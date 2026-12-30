@@ -90,6 +90,8 @@ host_tests = [
      files(src / 'performance/occlusion_cull/options.c')],
     ['bone_matrices/bone_matrix', 'performance/bone_matrices/test_bone_matrix.c',
      files(src / 'performance/bone_matrices/bone_matrix.c')],
+    ['sky_reflections/cube_age', 'performance/sky_reflections/test_cube_age.c',
+     files(src / 'performance/sky_reflections/cube_age.c')],
     ['job_signals/signal_gate', 'performance/job_signals/test_signal_gate.c',
      files(src / 'performance/job_signals/signal_gate.c')],
     ['texture_jobs/job_choice', 'performance/texture_jobs/test_job_choice.c',
