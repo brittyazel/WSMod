@@ -77,7 +77,7 @@ static void keep(WSModD3D11MarkCache* cache, ID3D11DeviceChild* object, const bo
 /// @param size    The mark's size in bytes, at most WSMOD_D3D11_MARK_MAX_BYTES (the same at every call).
 /// @return True if the object has the mark.
 static bool mark_cached(WSModD3D11MarkCache* cache, ID3D11DeviceChild* object, const GUID* guid, void* value,
-                             const UINT size) {
+                        const UINT size) {
     if (!object || size > WSMOD_D3D11_MARK_MAX_BYTES) {
         return false;
     }
