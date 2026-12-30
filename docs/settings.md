@@ -502,3 +502,10 @@ rate: at 165 FPS about a sixth as far as at 30. This has them bend as they do at
 
 It has no settings; an empty file `wsmod\steady_wind_off` in the game folder turns it off while the game runs, to
 compare.
+
+### `addon_sizes`
+
+A fix for a mistake of the game itself. An addon can ask how much memory an addon takes (`Apollo.GetAddonInfo`, which
+addon managers may use), and the game crashed if that one uses a table as the key of another, as in
+`{[window] = true}`; or it counted too little. This has it count such tables like all others. `Apollo.GetObjectSize`
+crashed the same way when given more than one value, and no longer does. It has no settings.

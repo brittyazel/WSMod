@@ -137,6 +137,8 @@ host_tests = [
     ['game/world', 'platform/game/test_world.c', files(src / 'platform/game/world.c')],
     ['sender_tracer/options', 'features/sender_tracer/test_options.c',
      files(src / 'features/sender_tracer/options.c')],
+    ['addon_sizes/addon_sizes', 'fixes/addon_sizes/test_addon_sizes.c',
+     files(src / 'fixes/addon_sizes/addon_sizes.c')],
     ['asset_names/right_names', 'fixes/asset_names/test_right_names.c',
      files(src / 'fixes/asset_names/right_names.c', src / 'fixes/asset_names/names.c',
            src / 'fixes/asset_names/options.c')],

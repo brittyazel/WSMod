@@ -185,6 +185,7 @@ feature_sources = files(
 # src/features/. Its registry.c is the one place that lists them all.
 fixes_sources = files(
     'src/fixes/registry.c',
+    'src/fixes/addon_sizes/addon_sizes.c',
     'src/fixes/asset_names/asset_names.c',
     'src/fixes/asset_names/names.c',
     'src/fixes/asset_names/options.c',

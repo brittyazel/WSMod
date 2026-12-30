@@ -280,6 +280,7 @@ expect_first_setting "settings.ini default: asset_names starts with enabled = ye
 expect_first_setting "settings.ini default: sky_seams starts with enabled = yes" "$SETTINGS" sky_seams "enabled = yes"
 expect_first_setting "settings.ini default: flat_water starts with enabled = yes" "$SETTINGS" flat_water "enabled = yes"
 expect_first_setting "settings.ini default: steady_wind starts with enabled = yes" "$SETTINGS" steady_wind "enabled = yes"
+expect_first_setting "settings.ini default: addon_sizes starts with enabled = yes" "$SETTINGS" addon_sizes "enabled = yes"
 expect_first_setting "settings.ini default: sky_reflections starts with enabled = yes" "$SETTINGS" sky_reflections "enabled = yes"
 expect "diagnostics.ini has asset_names' debugging key" "$DIAGNOSTICS" "debug_log_missing = no"
 expect_first_setting "settings.ini default: lighting starts with enabled = yes" "$SETTINGS" lighting "enabled = yes"
@@ -548,7 +549,7 @@ expect_not "disabled: foliage did nothing"            "$DIR/wsmod.log"   "foliag
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[distance_render]' 'enabled = yes' '[lod]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[godrays]' 'enabled = yes' '[skybox]' 'enabled = yes' '[cmaa2]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[steady_wind]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' '[script_checks]' 'enabled = yes' '[bone_matrices]' 'enabled = yes' '[sky_reflections]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[distance_render]' 'enabled = yes' '[lod]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[godrays]' 'enabled = yes' '[skybox]' 'enabled = yes' '[cmaa2]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[steady_wind]' 'enabled = yes' '[addon_sizes]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' '[script_checks]' 'enabled = yes' '[bone_matrices]' 'enabled = yes' '[sky_reflections]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
@@ -562,6 +563,7 @@ expect "enabled = yes: time_of_day refuses a different build" "$DIR/wsmod.log" "
 expect "enabled = yes: asset_names refuses a different build" "$DIR/wsmod.log" "asset_names: the code that opens files is not the build this knows, nothing changed"
 expect "enabled = yes: sky_seams refuses a different build" "$DIR/wsmod.log" "sky_seams: the code that makes textures is not the build this knows, nothing changed"
 expect "enabled = yes: steady_wind refuses a different build" "$DIR/wsmod.log" "steady_wind: the wind's code is not the build this knows, nothing changed"
+expect "enabled = yes: addon_sizes refuses a different build" "$DIR/wsmod.log" "addon_sizes: the code that measures addons is not the build this knows, nothing changed"
 expect "enabled = yes: godrays refuses a different build" "$DIR/wsmod.log" "godrays: the scene's code is not the build this knows, nothing changed"
 expect "enabled = yes: distance_render refuses a different build" "$DIR/wsmod.log" "distance_render: the scene's code is not the build this knows, nothing changed"
 expect "enabled = yes: lod refuses a different build" "$DIR/wsmod.log" "lod: the code that reads the game's files is not the build this knows: there are no stand-ins"
