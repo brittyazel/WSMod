@@ -100,8 +100,10 @@ The game draws on one thread, so what its draws reach is not made for several. W
 - **A shader still loading** cannot be gone without. The main thread waits for it, while it waits for the others.
 - **A particle emitter's table**, which the game makes at its first draw with memory and random numbers of its own, is
   made just before the recording on the main thread, by the game's function (`effect_tables`).
-- **Ribbons** sort their pieces in two arrays that all of them share: they are drawn one at a time. The main thread does
-  the work handed over to it while it waits for its turn, as the thread drawing a ribbon may be waiting for that.
+- **Ribbons** sort their pieces in two arrays that all of them share: they are drawn one at a time. One takes a few
+  microseconds, so a thread first waits for its turn with pauses only: going to sleep at once made each wait many times
+  longer. The main thread does the work handed over to it while it waits, as the thread drawing a ribbon may be waiting
+  for that.
 - **The maps of Direct3D states** are read under a shared lock when a look beforehand finds all that a draw wants
   (`state_lookup`), else under an exclusive one (`state_maps`).
 

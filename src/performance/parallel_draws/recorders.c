@@ -41,9 +41,12 @@ static WSModD3D11FullState* g_state; ///< The immediate context's state at the f
 /// The fork's renderer, which every recorder copies, and what each records.
 static uint8_t* g_fork_renderer;
 static WSModRecordRange* g_record;
+static DWORD g_fork_thread; ///< The thread that renders.
 /// Held by the recorder whose turn it is (wsmod_recorders_take_turn), and what that cost.
 static SRWLOCK g_turn = SRWLOCK_INIT;
 static WSModLockCounts g_turns;
+/// Rounds of waiting for the turn that only pause the CPU: many times what one of those draws takes.
+static constexpr uint32_t TURN_PAUSE_ROUNDS = 4096;
 
 /// The fork's way (WSModForkWay), written before the pool's threads are woken.
 static WSModForkWay g_way;
@@ -440,6 +443,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     wsmod_d3d11_full_state_read(g_state, immediate);
     wsmod_game_renderer_unlock(&holder);
     g_fork_renderer = renderer;
+    g_fork_thread = GetCurrentThreadId();
     const bool streamed = share_out(count, recorders, weight, context, way);
     for (size_t i = 0; i < recorders; i++) {
         ID3D11DeviceContext* deferred = (ID3D11DeviceContext*)wsmod_renderer_copy_context(g_recorders[i].copy);
@@ -502,20 +506,27 @@ int wsmod_recorders_thread_index() {
     return -1;
 }
 
-/// Waits for the turn when another recorder has it: a recording thread simply waits; the thread that renders tries
-/// again, serving the pool in between. What it does for the pool (finishing a shader's load) is the game's renderer's:
-/// its calls do not go to its copy meanwhile.
+/// Waits for the turn when another recorder has it, which is mostly for a few microseconds: so first with pauses only. A
+/// recording thread then sleeps until it has it. The thread that renders goes on trying, and serves the pool in between;
+/// what it does for the pool (finishing a shader's load) is the game's renderer's: its calls do not go to its copy
+/// meanwhile.
 static void wait_for_turn() {
-    if (wsmod_recorders_thread_index() >= 0) {
+    uint32_t round = 0;
+    if (GetCurrentThreadId() != g_fork_thread) {
+        while (round < TURN_PAUSE_ROUNDS) {
+            wsmod_spin_wait(&round, TURN_PAUSE_ROUNDS);
+            if (TryAcquireSRWLockExclusive(&g_turn)) {
+                return;
+            }
+        }
         AcquireSRWLockExclusive(&g_turn);
         return;
     }
     void* copy = wsmod_router_thread_copy(g_router);
     (void)wsmod_router_set_thread_copy(g_router, nullptr);
-    uint32_t round = 0;
     while (!TryAcquireSRWLockExclusive(&g_turn)) {
         if (!wsmod_worker_pool_serve(g_pool)) {
-            wsmod_spin_wait(&round, PIECE_PAUSE_ROUNDS);
+            wsmod_spin_wait(&round, TURN_PAUSE_ROUNDS);
         }
     }
     (void)wsmod_router_set_thread_copy(g_router, copy); // it was set before, so it can be
