@@ -22,7 +22,7 @@ Read [tried-and-dropped.md](tried-and-dropped.md) before building on any of this
 | 2 | The sky's reflection cube is drawn and filtered anew every frame | waste | proven, measured in the game | done: `sky_reflections` |
 | 3 | Model and building shaders can divide 0 by 0 where layers meet; the terrain's are guarded | bug | proven; not once seen in the game | not needed |
 | 4 | Particles lose weak forces at high frame rates | bug | proven; whether it shows is open | medium |
-| 5 | Tube-shaped ribbons sort one of their pieces by the depth of the other end | bug | proven; one piece in 53 of 2,571 ribbons | two bytes, hardly worth it |
+| 5 | Tube-shaped ribbons sort one of their pieces by the depth of the other end | bug | proven; not seen in the game | not needed |
 | 6 | Each constant update binds an empty buffer first, on Windows' own Direct3D with some drivers | waste | proven; cost open | small |
 | 7 | The main thread spins while it waits for the graphics card | waste | read | small |
 | 8 | Smaller things, and dated methods | mixed | see below | - |
@@ -125,6 +125,17 @@ Speed gained in 2 seconds, worked out with such floats:
 
 Gravity comes out right. Smoke, embers, and sparks in a light draft do not. Open: whether anyone can see it.
 
+**Where the search stands** (2026-12-29, begun and set aside; only read, and no effects counted yet). A frame's change
+is lost if the acceleration is under half a step times the frame rate: at 165 FPS that is 0.32 m/s² for speeds of 4 to
+8 m/s, 0.64 for 8 to 16, and 1.29 for 16 to 32. To count the effects under it, two things are needed from each
+particle emitter in the model files:
+
+- Its acceleration. Its own is the track at `+0x188` of its particle data (`FUN_1403180d0` reads it into emitter
+  `+0x2d0`). A second one is handed to it from outside (`FUN_14032f8a0` writes emitter `+0x40`); who calls that, and
+  with what, is not looked up. Force fields and wind come on top for the emitters that have them.
+- Its speed at the start. `FUN_14032da00` works it out from emitter `+0x310` and `+0x340`; which tracks of the file
+  fill those is not found yet.
+
 **Fix.** Round up or down by chance, in proportion to what is left over, in this one call: right on average at any frame
 rate, and nearly free. The 28 bytes of a particle have no room for more precise speeds.
 
@@ -136,15 +147,15 @@ rate, and nearly free. The 28 bytes of a particle have no room for more precise 
 instruction at `0x140324925`), over the depth of the first point, put there just before. So the piece at one end is
 sorted as if it were at the other, and is drawn in front of or behind the rest when it should not be.
 
-**How much it matters** (2026-12-29, from all 34,712 models in the archives; not looked at in the game). A ribbon
-sorts if it is blended by its own opacity (emitter record `+0x1c` = 0), and the wrong branch is for a cross-section
-other than 0 (its own record, `+0x4`). That is 53 of 2,571 ribbons, in 21 models. In each, one piece is sorted
-wrongly, of 51 to 201 in most and of 6 at the least. So it can hardly show. Of what players see most, the Medic's
-Discharge and Emission and the Warrior's Plasma Wall have such ribbons; the only props with them stand in a Shiphand
-mission.
+**It does not show** (2026-12-29). A ribbon sorts if it is blended by its own opacity (emitter record `+0x1c` = 0),
+and the wrong branch is for a cross-section other than 0 (its own record, `+0x4`). Of all 34,712 models in the
+archives, 21 have such ribbons: 53 of 2,571. In each, one piece is sorted wrongly, of more than 50 in most and of 6 at
+the least. The Medic's Discharge has six of them, of 101 pieces each. It was cast again and again in the game with the
+ribbons sorted as the game does, sorted right, and not sorted at all, one after the other: the maintainer found all
+three identical. So it is left as it is.
 
-**Fix.** Leave that write out: two bytes, `89 08`, become a no-op (`66 90`). Slot 0 is right without it, and `rax` is
-loaded anew by the next instruction.
+**The fix**, if it is ever wanted. Leave that write out: two bytes, `89 08`, become a no-op (`66 90`). Slot 0 is right
+without it, and `rax` is loaded anew by the next instruction.
 
 ### 6. Constants bound twice
 
@@ -298,5 +309,5 @@ operand cannot be 0.
 
 ## What to do next
 
-1. Finding 5: two bytes. It needs an effect that shows it, to compare.
-2. Finding 6 on Windows without DXVK.
+Finding 4: count the game's effects that have forces that weak (where the search stands is under the finding). If it
+is only a handful, drop it. Then finding 6, on Windows without DXVK.

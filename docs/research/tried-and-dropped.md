@@ -253,6 +253,10 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   numbers are in [rendering-review.md](rendering-review.md), finding 3. Retry only if someone reports black specks on
   models.
 
+- **Sorting one kind of ribbon right** (2026-12-29, tried in the game). Ribbons with a cross-section sort one of their
+  pieces by the depth of the other end. With it mended, and even with no sorting at all, the Medic's Discharge looked
+  identical to the maintainer. The rest is in [rendering-review.md](rendering-review.md), finding 5. Do not retry.
+
 ## Startup and the window
 
 - **Starting the game without command-line arguments.** The game needs `/auth` as its first argument (no program
