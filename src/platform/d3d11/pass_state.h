@@ -4,7 +4,7 @@
 // changes the pipeline the game's next draw expects. This saves what such a pixel-shader pass changes: the input
 // layout and topology, the five shaders, the render targets, blend, depth-stencil, and rasterizer states, the
 // viewports, and the pixel shader's constant buffers (with their offsets), textures, and samplers in the slot ranges
-// the pass binds its own in. Only those, so it costs a few dozen calls: it runs around every pass. (state holds
+// the pass binds its own in. Only those, so it costs a few dozen calls: it runs around every pass. (full_state holds
 // everything a draw can use, for a deferred context that starts with nothing bound.)
 //
 // The render targets are put back before the textures: a texture the pass drew into, or the depth buffer the game

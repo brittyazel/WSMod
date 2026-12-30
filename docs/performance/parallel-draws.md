@@ -67,9 +67,9 @@ on the immediate context (`frame_probe` does while it captures).
 `router` swaps the renderer's table of methods for one of thunks. Each looks in a thread-local slot: a thread that has
 set a copy there has its calls go to the copy, and every other thread's go to the game's renderer as before.
 
-`renderer_copy` makes a copy byte for byte at each command list, and `d3d11/state` gives the deferred context what the
-immediate one has bound, so what the copy believes is bound is. `renderer_copy.h` says what becomes of each part. Some
-were learned the hard way:
+`renderer_copy` makes a copy byte for byte at each command list, and `d3d11/full_state` gives the deferred context what
+the immediate one has bound, so what the copy believes is bound is. `renderer_copy.h` says what becomes of each part.
+Some were learned the hard way:
 
 - **The running counts** of triangle lists are carried back to the game's renderer. A later pass reads them, and
   without them the scene's models came out black. Each topology has counts of its own; everything recorded is triangle
@@ -125,8 +125,8 @@ recorded ones goes.
 | `record_cost`, `lock_cost`, `pass_census`, `pass_pieces` | the measuring |
 | `options` | the settings |
 
-`game/renderer_layout`, `game/pass_run`, `d3d11/state`, `d3d11/hooks`, and `worker_pool` in `src/platform/` are what it
-stands on.
+`game/renderer_layout`, `game/pass_run`, `d3d11/full_state`, `d3d11/hooks`, and `worker_pool` in `src/platform/` are
+what it stands on.
 
 | Off switch (an empty file in the game folder) | What goes back to the main thread |
 |---|---|

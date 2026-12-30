@@ -1,9 +1,9 @@
-// state.c - reading a context's bound state and binding it on another (see state.h)
+// full_state.c - reading a context's bound state and binding it on another (see full_state.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "state.h"
+#include "full_state.h"
 
 #include "../com.h"
 
@@ -36,7 +36,7 @@ typedef struct {
     UINT samplers_used;
 } StageState;
 
-struct WSModD3D11State {
+struct WSModD3D11FullState {
     StageState stages[STAGES];
     ID3D11InputLayout* layout;
     ID3D11Buffer* vertices[VERTEX_SLOTS];
@@ -87,8 +87,8 @@ static void count_stage(StageState* stage) {
 }
 
 /// Allocates a zeroed state: nothing bound, no references held.
-WSModD3D11State* wsmod_d3d11_state_create() {
-    return calloc(1, sizeof(WSModD3D11State));
+WSModD3D11FullState* wsmod_d3d11_full_state_create() {
+    return calloc(1, sizeof(WSModD3D11FullState));
 }
 
 /// Drops the references one stage holds and sets each pointer to nullptr.
@@ -113,7 +113,7 @@ static void clear_stage(StageState* stage) {
 
 /// Releases each stage's objects, then the input assembler's, rasterizer's, and output merger's, and the predicate,
 /// setting each pointer to nullptr.
-void wsmod_d3d11_state_clear(WSModD3D11State* state) {
+void wsmod_d3d11_full_state_clear(WSModD3D11FullState* state) {
     for (int i = 0; i < STAGES; i++) {
         clear_stage(&state->stages[i]);
     }
@@ -134,8 +134,8 @@ void wsmod_d3d11_state_clear(WSModD3D11State* state) {
 
 /// Clears the state, then reads each stage with its Get calls (constant buffers with Get...ConstantBuffers1, for their
 /// offsets), the input assembler, rasterizer, output merger, and predicate, and notes each array's used slots.
-void wsmod_d3d11_state_read(WSModD3D11State* state, ID3D11DeviceContext1* from) {
-    wsmod_d3d11_state_clear(state);
+void wsmod_d3d11_full_state_read(WSModD3D11FullState* state, ID3D11DeviceContext1* from) {
+    wsmod_d3d11_full_state_clear(state);
     StageState* stages = state->stages;
 
     stages[VS].instance_count = 256;
@@ -223,11 +223,12 @@ void wsmod_d3d11_state_read(WSModD3D11State* state, ID3D11DeviceContext1* from) 
 
 /// Onto a context with nothing bound, each array's slots up to the last one in use; onto any other, all the slots
 /// read, so none keeps what `to` had bound there.
-void wsmod_d3d11_state_write(const WSModD3D11State* state, ID3D11DeviceContext1* to, const WSModD3D11StateOnto onto) {
+void wsmod_d3d11_full_state_write(const WSModD3D11FullState* state, ID3D11DeviceContext1* to,
+                                  const WSModD3D11FullStateOnto onto) {
     // the cast drops const for D3D11's arrays, which it only reads
-    WSModD3D11State* kept = (WSModD3D11State*)state;
+    WSModD3D11FullState* kept = (WSModD3D11FullState*)state;
     StageState* stages = kept->stages;
-    const bool all = onto != WSMOD_D3D11_STATE_ONTO_EMPTY;
+    const bool all = onto != WSMOD_D3D11_FULL_STATE_ONTO_EMPTY;
 
     // the targets before the textures: D3D11 unbinds a texture that is bound as a target (a pass of ours may have
     // drawn into one the state has as a texture), so a texture bound first could be undone by the targets

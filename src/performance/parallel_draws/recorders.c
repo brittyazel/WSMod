@@ -11,7 +11,7 @@
 #include "../../platform/clock.h"
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
-#include "../../platform/d3d11/state.h"
+#include "../../platform/d3d11/full_state.h"
 #include "../../platform/files.h"
 #include "../../platform/log.h"
 #include "../../platform/spin.h"
@@ -37,7 +37,7 @@ static size_t g_recorder_count;
 static bool g_said_failures; ///< Constants that could not be handed out are logged once.
 static WSModWorkerPool* g_pool; ///< Recorder i (from 1) is drawn by its thread i.
 static WSModRouter* g_router;
-static WSModD3D11State* g_state; ///< The immediate context's state at the fork.
+static WSModD3D11FullState* g_state; ///< The immediate context's state at the fork.
 /// The fork's renderer, which every recorder copies, and what each records.
 static uint8_t* g_fork_renderer;
 static WSModRecordRange* g_record;
@@ -123,7 +123,7 @@ static void record_taken_runs(Recorder* recorder) {
 /// @param at        Which of g_lists it is.
 static void record_list(Recorder* recorder, const WSModWorkRange* calls, const size_t at) {
     ID3D11DeviceContext1* deferred = wsmod_renderer_copy_context(recorder->copy);
-    wsmod_d3d11_state_write(g_state, deferred, WSMOD_D3D11_STATE_ONTO_EMPTY); // as a command list starts
+    wsmod_d3d11_full_state_write(g_state, deferred, WSMOD_D3D11_FULL_STATE_ONTO_EMPTY); // as a command list starts
     wsmod_renderer_copy_refresh(recorder->copy, g_fork_renderer);
     const bool on_copy = wsmod_router_set_thread_copy(g_router, wsmod_renderer_copy_object(recorder->copy));
     if (on_copy && g_way == WSMOD_FORK_ANY_ORDER) {
@@ -206,7 +206,7 @@ bool wsmod_recorders_make(ID3D11Device* device, WSModRouter* router, const uint3
     g_router = router;
     g_driver_lists = driver_lists;
     (void)wsmod_file_switch_init(&g_other_playback, OTHER_PLAYBACK_PATH); // else: never
-    g_state = wsmod_d3d11_state_create();
+    g_state = wsmod_d3d11_full_state_create();
     if (!g_state || !make_recorder(&g_recorders[0], device)) {
         return false;
     }
@@ -434,7 +434,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     report->start = wsmod_clock_ticks();
     void* holder = nullptr;
     wsmod_game_renderer_lock(&holder);
-    wsmod_d3d11_state_read(g_state, immediate);
+    wsmod_d3d11_full_state_read(g_state, immediate);
     wsmod_game_renderer_unlock(&holder);
     g_fork_renderer = renderer;
     const bool streamed = share_out(count, recorders, weight, context, way);
@@ -447,7 +447,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     const bool all_finished = streamed
                                   ? play_back_as_recorded(immediate, recorders, report)
                                   : record_then_play_back(immediate, recorders, report);
-    wsmod_d3d11_state_clear(g_state); // each deferred context holds its own references now
+    wsmod_d3d11_full_state_clear(g_state); // each deferred context holds its own references now
 
     add_growth(renderer, recorders);
     for (size_t i = 0; i < recorders; i++) {

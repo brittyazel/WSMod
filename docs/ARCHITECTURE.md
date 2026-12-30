@@ -130,7 +130,7 @@ command line).
 | `spin` | one round of a short wait for another thread: the CPU paused for the first rounds, then the time slice given away |
 | `clock` | the performance counter: ticks, and ticks to milliseconds |
 | `address_wait` | sleeping until a value in memory changes, and waking who sleeps on it (`WaitOnAddress`, looked up; `job_signals`, `texture_jobs`) |
-| `d3d11/state` | the Direct3D 11 state a context has bound, read from one context and bound on another (onto an empty deferred context, only the slots in use; onto any, every slot read) |
+| `d3d11/full_state` | the Direct3D 11 state a context has bound, read from one context and bound on another (onto an empty deferred context, only the slots in use; onto any, every slot read) |
 | `d3d11/lighting_gbuffer` | the one copy of the G-buffer texture LightSunSkyPS reads as t2, for `ssao` and `shadows` to put their parts into: made again when the game has drawn into its own (`utils/copy_age`), given to a lighting draw for that draw alone. The game's texture is only read. A listener of `d3d11/hooks` of its own, told before the features' |
 | `d3d11/lighting_draw` | whether a lighting draw reads the hardware depth and covers the whole picture, which the water's and a portrait's do not (`shadows`, `godrays`) |
 | `d3d11/textures` | the 2D texture behind a resource or a view, its description and size, the description of a texture of WSMod's made like it for the GPU only (default usage, the bind flags asked for), a texture made to be drawn into and read, and whether a view or one of the targets bound is of a given resource: what `ssao`, `shadows`, and `occlusion_cull` ask of the textures the game binds and copy |
