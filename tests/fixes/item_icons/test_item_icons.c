@@ -92,8 +92,30 @@ static void test_wrong_icon() {
                u"IconSprites:Icon_ItemArmorHead_Medium_Armor_019_Head")); // the last of four
 }
 
-/// An icon that shows the helmet stays, goggles of any color; so does one made for the item, and all of a helmet that is
-/// not in the list, or of nothing.
+/// Other armor and weapons get theirs too: the last of five looks, a weapon, and boots that show pants. Those keep any
+/// icon of boots, and only the pants with stripes get stripes.
+static void test_other_gear() {
+    CHECK(same(wsmod_item_icons_right(6974, u"Icon_ItemArmorShoulders_shoulder_0002"),
+               u"IconSprites:Icon_ItemArmor_Medium_Armor_Shoulders_03"));
+    CHECK(same(wsmod_item_icons_right(4559, u"Icon_ItemArmorChest_shirt_0002"),
+               u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_02"));
+    CHECK(same(wsmod_item_icons_right(3227, u"Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001"),
+               u"IconSprites:Icon_ItemWeapon_Psyblade_02"));
+    CHECK(same(wsmod_item_icons_right(3609, u"Icon_ItemWeaponClaw_UI_Item_Claws_001"),
+               u"IconSprites:Icon_ItemWeapon_Claws_04"));
+    CHECK(same(wsmod_item_icons_right(1138, u"Icon_ItemArmor_Medium_Armor_Pants_02"),
+               u"IconSprites:Icon_ItemArmorFeet_UI_Item_Focal_Boot_001"));
+    CHECK(same(wsmod_item_icons_right(3860, u"Icon_ItemArmorHands_UI_Item_Reflex_Glove_001"),
+               u"IconSprites:Icon_ItemArmorLegs_pants_0004"));
+    CHECK(wsmod_item_icons_right(1138, u"Icon_ItemArmor_Medium_Armor_Boots_01") == nullptr);
+    CHECK(wsmod_item_icons_right(1138, u"Icon_ItemArmorFeet_boot_0002") == nullptr);
+    CHECK(same(wsmod_item_icons_right(4184, u"Icon_ItemArmorLegs_pants_0002"),
+               u"IconSprites:Icon_ItemArmor_Medium_Armor_Pants_03"));
+    CHECK(wsmod_item_icons_right(4178, u"Icon_ItemArmorLegs_pants_0002") == nullptr);
+}
+
+/// An icon that shows the helmet stays, goggles of any color; so does one made for the item, and that of a helmet that
+/// is not in the list, or of nothing.
 static void test_left_alone() {
     CHECK(wsmod_item_icons_right(HOOD, u"Icon_ItemArmor_Medium_Armor_Helm_02") == nullptr);
     CHECK(wsmod_item_icons_right(GOGGLES, u"IconSprites:Icon_ItemArmorHead_goggles_0003") == nullptr);
@@ -147,6 +169,7 @@ static void test_hook() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_wrong_icon();
+    test_other_gear();
     test_left_alone();
     test_nothing_changed();
     g_hooks_work = true;

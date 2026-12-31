@@ -67,7 +67,7 @@ All but `job_workers` are still marked experimental. They do the most on DXVK, w
 | [`flat_water`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#flat_water) | draws water without waves as flat water, not black |
 | [`steady_wind`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#steady_wind) | bends grass in the wind as far at any frame rate |
 | [`addon_sizes`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#addon_sizes) | keeps the game from crashing when an addon asks how much memory addons take |
-| [`item_icons`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#item_icons) | gives helmets the icon that shows what is worn, where the game has one |
+| [`item_icons`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#item_icons) | gives helmets, and some other armor and weapons, the icon that shows what is worn, where the game has one |
 
 ### And also
 

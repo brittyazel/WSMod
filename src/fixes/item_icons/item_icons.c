@@ -65,7 +65,7 @@ static uint64_t finish_item_detour(void* items, ItemInfo* info, const void* row)
     if (right != nullptr) {
         info->icon = right;
         if (!atomic_exchange_explicit(&g_said, true, memory_order_relaxed)) {
-            wsmod_log("item_icons: gave the first helmet the icon that shows it (look %u)", info->display);
+            wsmod_log("item_icons: gave the first item the icon that shows it (look %u)", info->display);
         }
     }
     return result;
@@ -84,15 +84,16 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         wsmod_log("item_icons: hooking the code that gives items their icons failed, nothing changed");
         return;
     }
-    wsmod_log("item_icons: helmets have the icon that shows them, where the game has one");
+    wsmod_log("item_icons: gear has the icon that shows it, where the game has one that clearly does");
 }
 
 const WSModFeature wsmod_item_icons_feature = {
         .name = "item_icons",
         .enabled_by_default = true,
         .description =
-        "# On by default. Many helmets have the icon of another one: a gas mask that of a helmet with a visor. This\n"
-        "# gives them the game's icon that shows them, where there is one. What is worn looks as before.\n",
+        "# On by default. Many helmets, and some other armor and weapons, have the icon of something else: a gas mask\n"
+        "# that of a helmet with a visor. This gives them the game's icon that shows them, where there is one that\n"
+        "# clearly does. What is worn looks as before.\n",
         .default_settings = nullptr,
         .diagnostics_settings = nullptr,
         .keys = nullptr,

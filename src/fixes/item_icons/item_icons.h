@@ -1,7 +1,7 @@
-// item_icons - helmets have an icon that shows what is worn
+// item_icons - gear has an icon that shows what is worn
 //
 // What a piece of armor looks like and what its icon shows are set apart in the game's tables (in Item2, or for the
-// items without either in ItemDisplaySourceEntry), and for ordinary helmets the two often have nothing to do with each
+// items without either in ItemDisplaySourceEntry), and for ordinary gear the two often have nothing to do with each
 // other. The game puts both into what it keeps of an item when it first meets it: the look first, and the icon in
 // FUN_140444f60 (build 16042), which every item goes through. This has that function done, then changes the icon if
 // right_icons knows a better one for the look. The look itself is never changed.

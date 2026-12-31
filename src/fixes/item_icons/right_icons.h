@@ -1,8 +1,10 @@
-// right_icons - which of the game's icons shows a helmet as it looks when worn. Pure C (host-testable).
+// right_icons - which of the game's icons shows a piece of armor or a weapon as it looks. Pure C (host-testable).
 //
-// The game has about 20 icons for ordinary helmets. Most were drawn after one of its helmets, but its tables give them
-// to others as well, seemingly at random: a gas mask has the icon of a helmet with a visor. The list has the helmets of
-// which there is an icon that shows them, each compared with its model by eye. The others are left as they are.
+// For ordinary gear the game has about 20 icons for each part of the body and a few for each kind of weapon. Many were
+// drawn after one of its models, but its tables give them to others as well, seemingly at random: a gas mask has the
+// icon of a helmet with a visor, and some boots that of pants. The list has the models of which there is an icon that
+// shows them, each compared by eye, and the looks some items of which have the icon of another part of the body. All
+// else is left as it is: most boots, gloves, and pants look too much alike to say which one an icon shows.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -18,7 +20,7 @@
 /// @param display  The item's look: a row of the game's ItemDisplay table.
 /// @param icon     The name of its icon, as in the game's tables; nullptr for none.
 /// @return The name of the icon it should have, which stays valid; nullptr to leave it as it is: there is none that
-///         shows it, it has that one already, or it has one that is not among those for ordinary helmets.
+///         shows it, it has that one already, or it has one that is not among those for ordinary gear.
 [[nodiscard]] const char16_t* wsmod_item_icons_right(uint32_t display, const char16_t* icon);
 
 #endif

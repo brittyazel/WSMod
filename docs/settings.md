@@ -514,6 +514,7 @@ crashed the same way when given more than one value, and no longer does. It has 
 
 ### `item_icons`
 
-A fix for a mistake of the game itself. Many ordinary helmets have the icon of another one: a gas mask that of a helmet
-with a visor. This gives 19 helmet models, in all their colors, the one of the game's own icons that shows them. Helmets
-that no icon shows keep the one they have, and so does all other gear. What is worn looks as before. It has no settings.
+A fix for a mistake of the game itself. Much ordinary gear has the icon of something else: a gas mask that of a helmet
+with a visor, some boots that of pants. This gives a piece the one of the game's own icons that shows it, where there is
+one that clearly does: 19 models of helmets, 10 of shoulders, 6 of chests, 3 of pants, 1 each of boots and gloves, and 4
+of weapons. All else keeps the icon it has. What is worn looks as before. It has no settings.
