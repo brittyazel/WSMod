@@ -255,6 +255,19 @@ host_tests = [
      files(src / 'platform/game/render_stage.c')],
     ['game/day_clock', 'platform/game/test_day_clock.c',
      files(src / 'platform/game/day_clock.c')],
+    ['weather/regions', 'graphics/weather/zone_forecast/test_regions.c', files(src / 'graphics/weather/zone_forecast/regions.c')],
+    ['weather/weather_state', 'graphics/weather/zone_forecast/test_weather_state.c',
+     files(src / 'graphics/weather/zone_forecast/weather_state.c')],
+    ['weather/weather_file', 'graphics/weather/zone_forecast/test_weather_file.c',
+     files(src / 'graphics/weather/zone_forecast/weather_file.c')],
+    ['weather/overcast', 'graphics/weather/weather_effects/test_overcast.c', files(src / 'graphics/weather/weather_effects/overcast.c')],
+    ['weather/rain_fall', 'graphics/weather/weather_effects/test_rain_fall.c', files(src / 'graphics/weather/weather_effects/rain_fall.c')],
+    ['weather/options', 'graphics/weather/test_options.c', files(src / 'graphics/weather/options.c')],
+    ['weather/sky_weather', 'graphics/weather/weather_effects/test_sky_weather.c',
+     files(src / 'graphics/weather/weather_effects/overcast.c',
+           src / 'graphics/weather/zone_forecast/regions.c', src / 'graphics/weather/weather_effects/sky_weather.c',
+           src / 'graphics/weather/zone_forecast/weather_state.c', src / 'platform/game/sky_day.c',
+           src / 'platform/game/sky_models.c', src / 'platform/game/sky_things.c')],
     ['skybox/nebula', 'graphics/skybox/test_nebula.c',
      files(src / 'graphics/skybox/nebula.c')],
     ['skybox/ring_shape', 'graphics/skybox/test_ring_shape.c',
@@ -583,6 +596,14 @@ test_beam_passes = executable(
     build_by_default : false
 )
 
+# the test of when the weather's rain is drawn, on a stand-in Direct3D
+test_rain_drawing = executable(
+    'test_rain_drawing', 'wine/rain_drawing/test_rain_drawing.c', 'support/check.c', 'support/stand_in_log.c',
+    files(src / 'graphics/weather/weather_effects/rain_drawing.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of what cmaa2's steps read and write, on a stand-in Direct3D
 test_cmaa2_passes = executable(
     'test_cmaa2_passes', 'wine/cmaa2_passes/test_cmaa2_passes.c', 'support/check.c', 'support/stand_in_log.c',
@@ -740,7 +761,7 @@ if wine.found()
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
                 test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
-                test_distance_render, test_request_limit, test_report_sender],
+                test_distance_render, test_request_limit, test_report_sender, test_rain_drawing],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
@@ -748,7 +769,7 @@ if wine.found()
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
                 test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
-                test_distance_render, test_request_limit, test_report_sender],
+                test_distance_render, test_request_limit, test_report_sender, test_rain_drawing],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

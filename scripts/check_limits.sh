@@ -36,6 +36,7 @@ check() {
 check src/platform/d3d11/hooks/hook_state.h WSMOD_D3D11_MAX_LISTENERS wsmod_d3d11_listen
 check src/platform/game/messages.h WSMOD_MAX_MESSAGE_OBSERVERS wsmod_game_messages_observe
 check src/platform/game/model_points.c MOST_CHANGES wsmod_model_points_change
+check src/platform/game/sky_set.c MOST_WATCHERS wsmod_sky_set_watch
 check src/platform/stack_trace.c MAX_CRASH_WATCHERS wsmod_stack_watch_access_violations
 check src/core/command_line.c MAX_STEPS wsmod_command_line_add_step
 exit $status

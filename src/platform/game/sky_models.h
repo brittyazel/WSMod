@@ -45,4 +45,11 @@ constexpr size_t WSMOD_MODEL_NAME_SIZE = 260;
 /// @return False if it cannot be read.
 [[nodiscard]] bool wsmod_model_file_name(uint64_t resource, char name[WSMOD_MODEL_NAME_SIZE]);
 
+/// The same for a name itself, wherever the game keeps it.
+///
+/// @param text  Where it is: letters of 16 bits up to a zero.
+/// @param name  Receives it, in lower case.
+/// @return False if it cannot be read, or is too long.
+[[nodiscard]] bool wsmod_file_name_text(uint64_t text, char name[WSMOD_MODEL_NAME_SIZE]);
+
 #endif

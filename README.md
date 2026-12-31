@@ -38,6 +38,7 @@ does in detail and its settings.
 | [`lod`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#lod) | trees, rocks, and buildings on that distant land |
 | [`godrays`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#godrays) | beams of sunlight under trees and between buildings |
 | [`skybox`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#skybox) | a sun, moon, and stars that go around, and shadows with them |
+| [`weather`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#weather) | off by default, a trial: rain and gray skies in Galeras, when a file says so |
 
 `distance_render` and `lod` need a graphics card with 5 GB of memory or more, and stay off on a smaller one.
 

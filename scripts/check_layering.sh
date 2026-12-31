@@ -14,7 +14,9 @@
 #   4. src/features/<name>/, src/fixes/<name>/, src/performance/<name>/, and src/graphics/<name>/ are separate from
 #      each other: a feature includes only its own files, core, platform, utils, and other people's code in libs/, never
 #      another feature. Each folder's registry.c lists only its own folder's features (startup.c is what puts the
-#      lists together).
+#      lists together). A large one may have parts, in folders of its own (<name>/<part>/), which may include each
+#      other and what is beside them. weather's zone_forecast, which decides the weather, never includes
+#      weather_effects, which shows it.
 # "Features" in rules 1, 2, 3, and 5 means all four folders.
 #   5. src/proxy/ knows neither core nor features: it goes through src/startup.h, the one file that uses both.
 # A shader's includes go by the same rules.
@@ -64,6 +66,13 @@ fi
 #    another feature
 if hits=$(grep -nE "${INCLUDE}\"\.\./" src/features/*/*.[ch] src/fixes/*/*.[ch] src/performance/*/*.[ch] src/graphics/*/*.[ch] src/performance/*/*.hlsl src/graphics/*/*.hlsl | grep -vE "\"\.\./\.\./((core|platform|utils)|\.\./libs)/"); then
     report "a feature in src/features/<name>/, src/fixes/<name>/, src/performance/<name>/, or src/graphics/<name>/ must not include another feature (only its own files, core, platform, utils, libs/):" "$hits"
+fi
+# (one folder further down, one folder up is still the same feature)
+if hits=$(grep -nE "${INCLUDE}\"\.\./" src/graphics/*/*/*.[ch] src/graphics/*/*/*.hlsl | grep -vE "\"\.\./(\.\./\.\./((core|platform|utils)|\.\./libs)/|[a-z])"); then
+    report "a part of a feature in src/graphics/<name>/<part>/ must not include another feature (only its own feature's files, core, platform, utils, libs/):" "$hits"
+fi
+if hits=$(grep -nE "${INCLUDE}\"[^\"]*weather_effects/" src/graphics/weather/zone_forecast/*.[ch]); then
+    report "weather's zone_forecast decides the weather and must not include weather_effects, which shows it:" "$hits"
 fi
 if hits=$(grep -nE "${INCLUDE}\"\.\./" src/features/registry.[ch] src/fixes/registry.[ch] src/performance/registry.[ch] src/graphics/registry.[ch] | grep -vE "\"\.\./core/"); then
     report "a registry lists only its own folder's features (startup.c puts the lists together):" "$hits"

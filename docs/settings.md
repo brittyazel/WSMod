@@ -291,6 +291,29 @@ An empty file `wsmod\skybox_off` in the game folder brings the game's own sky ba
 
 How it works: [skybox.md](graphics/skybox.md).
 
+### `weather`
+
+Off by default. A trial: rain and gray skies in Galeras, where the game has none. It rains while the file
+`wsmod\weather.txt` in the game folder says so, which is read while the game runs. It holds one line:
+
+| Line | What it does |
+|---|---|
+| `rain` | clouds, then heavy rain, within 20 seconds |
+| `rain 50` | light rain; the number is how hard it rains, in percent |
+| `rain 50 5` | the same within 5 seconds |
+| `clouds 100` | a gray sky without rain |
+| `clear` | the game's own sky |
+
+Without the file it clears up. Places with rain or a storm of their own stay as they are, and so do those with a single
+mood, as light at midnight as at noon.
+
+Roofs do not keep the rain out yet: it falls through awnings and most buildings. Only what you see changes; the server
+is told nothing.
+
+An empty file `wsmod\weather_off` in the game folder brings the game's own skies back while it is there.
+
+How it works: [weather.md](graphics/weather.md).
+
 ## Performance
 
 ### `job_workers`

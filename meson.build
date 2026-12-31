@@ -315,6 +315,15 @@ graphics_sources = files(
     'src/graphics/terrain_detail/land_patch.c',
     'src/graphics/terrain_detail/options.c',
     'src/graphics/terrain_detail/terrain_detail.c',
+    'src/graphics/weather/options.c',
+    'src/graphics/weather/weather.c',
+    'src/graphics/weather/weather_effects/overcast.c',
+    'src/graphics/weather/weather_effects/rain_drawing.c',
+    'src/graphics/weather/weather_effects/rain_fall.c',
+    'src/graphics/weather/weather_effects/sky_weather.c',
+    'src/graphics/weather/zone_forecast/regions.c',
+    'src/graphics/weather/zone_forecast/weather_file.c',
+    'src/graphics/weather/zone_forecast/weather_state.c',
 )
 
 # src/performance/: the features that make the game run faster, each in its own folder, built like those in

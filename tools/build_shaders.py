@@ -84,6 +84,12 @@ SHADERS = [
         ('color_ps', 'ps_5_0', 'godrays_color_ps'),
         ('add_ps', 'ps_5_0', 'godrays_add_ps'),
     ]),
+    ('src/graphics/weather/weather_effects/rain.hlsl', 'src/graphics/weather/weather_effects/rain_shaders.h', [
+        ('rain_vs', 'vs_4_0', 'rain_vs'),
+        ('rain_ps', 'ps_4_0', 'rain_ps'),
+        ('splash_vs', 'vs_4_0', 'splash_vs'),
+        ('splash_ps', 'ps_4_0', 'splash_ps'),
+    ]),
     ('src/graphics/cmaa2/cmaa2.hlsl', 'src/graphics/cmaa2/cmaa2_shaders.h', [
         ('take_ps', 'ps_5_0', 'cmaa2_take_ps'),
         ('give_ps', 'ps_5_0', 'cmaa2_give_ps'),

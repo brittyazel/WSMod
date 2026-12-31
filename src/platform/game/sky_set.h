@@ -76,4 +76,17 @@ typedef struct {
 /// @return It.
 [[nodiscard]] const uint8_t* wsmod_sky_file(const uint8_t* sky);
 
+/// Call before reading what a sky was loaded with, or adding to it: the game makes a sky first and loads it in the
+/// background.
+///
+/// @param sky  The sky.
+/// @return True once it is all there.
+[[nodiscard]] bool wsmod_sky_loaded(const uint8_t* sky);
+
+/// Call to learn where a sky keeps the path of its file, for wsmod_file_name_text (game/sky_models).
+///
+/// @param sky  The sky.
+/// @return The address of the text; 0 if it has none.
+[[nodiscard]] uint64_t wsmod_sky_path(const uint8_t* sky);
+
 #endif

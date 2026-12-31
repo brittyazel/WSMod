@@ -88,6 +88,18 @@ const uint8_t* wsmod_sky_file(const uint8_t* sky) {
     return wsmod_pointer_at(sky + SKY_FILE);
 }
 
+/// By what loads it, which is gone when it is done (FUN_1407d2220).
+bool wsmod_sky_loaded(const uint8_t* sky) {
+    static constexpr size_t SKY_LOADER = 0xd8;
+    return !wsmod_pointer_at(sky + SKY_LOADER) && wsmod_sky_file(sky);
+}
+
+/// One of its fields, set as it is made (FUN_1407d1f00).
+uint64_t wsmod_sky_path(const uint8_t* sky) {
+    static constexpr size_t SKY_PATH = 0x90;
+    return (uint64_t)(uintptr_t)wsmod_pointer_at(sky + SKY_PATH);
+}
+
 /// By its first bytes, until the hook is over them.
 bool wsmod_sky_set_known() {
     return g_real_set_sky || wsmod_game_image_matches_pattern(SET_SKY_RVA, SET_SKY_START);

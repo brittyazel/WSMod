@@ -15,7 +15,7 @@ How single features work, in folders named after those in `src/`:
 - [graphics/](graphics): [cmaa2](graphics/cmaa2.md), [distance_render](graphics/distance-render.md),
   [foliage](graphics/foliage.md), [godrays](graphics/godrays.md), [lighting](graphics/lighting.md),
   [lod](graphics/lod.md), [shadows](graphics/shadows.md), [skybox](graphics/skybox.md), [ssao](graphics/ssao.md),
-  [terrain_detail](graphics/terrain-detail.md)
+  [terrain_detail](graphics/terrain-detail.md), [weather](graphics/weather.md)
 - [performance/](performance): [job_signals](performance/job-signals.md), [job_workers](performance/job-workers.md),
   [occlusion_cull](performance/occlusion-cull.md), [parallel_draws](performance/parallel-draws.md),
   [pose_cull](performance/pose-cull.md), [texture_jobs](performance/texture-jobs.md)
