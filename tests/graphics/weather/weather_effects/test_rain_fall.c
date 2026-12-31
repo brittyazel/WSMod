@@ -171,6 +171,24 @@ static void test_splashes() {
     CHECK(WSMOD_RAIN_PERIOD_M % WSMOD_SPLASH_ACROSS_M == 0); // or they would leap as the camera crosses it
 }
 
+/// The map of roofs: where its middle is from the camera, and that it is of rain that falls as the drops do.
+static void test_roofs() {
+    static WSModRoofMap roofs;
+    float slant[2];
+    wsmod_rain_slant(&LOOK, slant);
+    const float middle[3] = {4460.0f, -845.0f, -2180.0f};
+    wsmod_roof_map_start(&roofs, middle, slant);
+    WSModRainView view = VIEW;
+    view.roofs = &roofs;
+    WSModRainRows rows;
+    CHECK(!is_nothing(wsmod_rain_rows(&LOOK, 0.4f, &view, &rows)));
+    CHECK(rows.has_roofs == 1.0f && rows.roof_middle[0] == 10.0f && rows.roof_middle[1] == -5.0f &&
+        rows.roof_middle[2] == -3.0f);
+    CHECK(near(rows.speed[0] / -rows.speed[1], rows.roof_slant[0], 1e-6f));
+    CHECK(near(rows.speed[2] / -rows.speed[1], rows.roof_slant[1], 1e-6f));
+    CHECK(rows_at(1.0f).has_roofs == 0.0f);
+}
+
 /// No rain is nothing to draw.
 static void test_none() {
     WSModRainRows rows;
@@ -190,6 +208,7 @@ int main() {
     test_how_hard();
     test_light();
     test_splashes();
+    test_roofs();
     test_none();
     return check_report();
 }

@@ -27,10 +27,12 @@
 void wsmod_sky_weather_show(bool shown);
 
 /// Call once the game has worked a frame's skies out, to learn how hard it is to rain where the camera is: less at the
-/// border of a region, and not at all in a room with a sky of its own.
+/// border of a region, and not at all under a sky that the game has put over all others, for a quest say.
 ///
+/// @param past_rooms  From inside a room with a sky of its own: true for how hard it rains outside, if roofs keep that
+///                    out; false for none.
 /// @return 0 (not at all) to 1.
-[[nodiscard]] float wsmod_sky_weather_rain();
+[[nodiscard]] float wsmod_sky_weather_rain(bool past_rooms);
 
 /// Call at the end of each frame.
 void wsmod_sky_weather_frame_end();

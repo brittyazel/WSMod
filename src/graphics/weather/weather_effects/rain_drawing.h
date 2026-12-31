@@ -34,6 +34,13 @@ void wsmod_rain_drawing_keep_depth(ID3D11DeviceContext* context);
 /// @return Its height in pixels; 0 if there is no depth for it, as after the first such draw.
 [[nodiscard]] UINT wsmod_rain_drawing_ready(ID3D11ShaderResourceView* light);
 
+/// Call before the first draw with a map of roofs, and whenever there is another.
+///
+/// @param context  The immediate context.
+/// @param roofs    The map.
+/// @return False if it cannot be handed to the graphics card (logged): draw without.
+[[nodiscard]] bool wsmod_rain_drawing_take_roofs(ID3D11DeviceContext* context, const WSModRoofMap* roofs);
+
 /// Call then to draw the rain, once a frame.
 ///
 /// @param context  The immediate context, at the draw.

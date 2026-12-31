@@ -29,8 +29,8 @@ typedef struct {
 #define WSMOD_WEATHER_DESCRIPTION \
     "# Off by default. A trial: rain and gray skies in Galeras. It rains when the file wsmod\\weather.txt in the\n" \
     "# game folder says so: rain, clouds, or clear, then how much in percent and in how many seconds it comes, as\n" \
-    "# rain 50 20. Roofs do not keep the rain out yet. Creating the file wsmod\\weather_off turns it off while the\n" \
-    "# game runs. Only what you see changes; the server is told nothing.\n"
+    "# rain 50 20. Creating the file wsmod\\weather_off turns it off while the game runs. Only what you see\n" \
+    "# changes; the server is told nothing.\n"
 
 /// The text of the [weather] section for a new settings.ini, without the [weather] line.
 #define WSMOD_WEATHER_DEFAULT_SETTINGS ""

@@ -4,9 +4,9 @@
 // the farther (rain_sizes.h). Each has a place in its box by chance, always the same, moved by what the rain has fallen
 // and by where the camera is, so that it stays in the world as the camera moves.
 //
-// Where drops land near the player there are splashes. Each has a place on the map by chance, another one each time, and
-// looks its height up in the depth of the solid world: down a plumb line to where that goes into something. So they are
-// on whatever the camera sees there, and a place it does not see has none.
+// Where drops land near the player there are splashes. Each has a spot on the map of roofs by chance, another one each
+// time, and is on the highest solid thing there: the ground, a rock, a roof. What the camera sees within a hand of that
+// height is where it is drawn, as things are drawn a little otherwise than they are solid.
 //
 // Compiled ahead of time into rain_shaders.h by tools/build_shaders.py.
 //
@@ -33,9 +33,14 @@ cbuffer Rain : register(b11) {
     float splash_m; // half of how wide a splash is
     float splash_opacity;
     float3 unused;
+    float3 roof_middle; // the middle of the map of roofs, from the camera, in meters
+    float has_roofs; // 0: there is no map
+    float2 roof_slant; // how far rain moves along x and z while it falls a meter
+    float2 unused_too;
 };
 
 Texture2D<float> world_depth : register(t10); // of the solid world, as the graphics card has it
+Texture2D<float> roofs : register(t11); // how high the highest solid thing on each spot is (roof_map.h)
 
 static const float NEAR_BOX_FADES = 0.7; // from this share of a box to its side the drops in it fade out
 static const float FAR_STARTS = 0.45; // the farther box's come in from this share of the nearer one on
@@ -61,6 +66,19 @@ float3 chance(uint3 number) {
     number.y += number.z * number.x;
     number.z += number.x * number.y;
     return float3(number >> 8u) / 16777216.0;
+}
+
+// Whether something is in the rain's way to a place, as wsmod_roof_map_height looks it up.
+//
+// @param place  The place, from the camera.
+// @return True if so; false off the map.
+bool is_dry(float3 place) {
+    const float3 at = place - roof_middle;
+    const float2 spot = ((at.xz + roof_slant * at.y) / WSMOD_ROOF_ACROSS_M + 0.5) * WSMOD_ROOF_TEXELS;
+    if (has_roofs == 0 || any(spot < 0) || any(spot >= WSMOD_ROOF_TEXELS)) {
+        return false;
+    }
+    return at.y < roofs.Load(int3(spot, 0));
 }
 
 // By how many whole steps a drop differs.
@@ -116,7 +134,7 @@ Corner rain_vs(uint id : SV_VertexID) {
     const float4 from_eye = float4(at, 1);
     result.position = float4(dot(to_clip[0], from_eye), dot(to_clip[1], from_eye), dot(to_clip[2], from_eye),
                              dot(to_clip[3], from_eye));
-    if (shows <= 0.004) {
+    if (shows <= 0.004 || is_dry(middle)) {
         result.position = float4(2, 2, 0, 1); // all six alike: nothing is drawn
     }
     result.place = corner;
@@ -160,8 +178,9 @@ bool look_behind(float3 place, out float behind) {
     return true;
 }
 
-static const float LOOK_FROM_M = 3.5; // from this far above the player's feet to as far below them
-static const uint LOOKS = 24;
+static const float LOOK_FROM_M = 0.4; // from this far above where something solid is to as far below
+static const uint LOOKS = 8;
+static const float NOTHING_M = -1e5; // below this there is nothing on a spot (WSMOD_NO_ROOF)
 static const float SPLASH_LOW = -0.5; // a splash's picture goes from here, in half widths, ...
 static const float SPLASH_HIGH = 1.3; // ... to here: its foot is at 0
 static const float SPLASH_NEARER_M = 0.06; // it is taken for this much nearer, or the ground would hide its foot
@@ -192,20 +211,27 @@ SplashCorner splash_vs(uint id : SV_VertexID) {
     const float2 on_map = eye.xz + player.xz;
     const float2 around = (frac(by_chance.xy - on_map / WSMOD_SPLASH_ACROSS_M) - 0.5) * WSMOD_SPLASH_ACROSS_M;
     const float shows = 1 - smoothstep(0.55, 1, length(around) * 2 / WSMOD_SPLASH_ACROSS_M);
-    if (shows <= 0.02) {
+    const float2 on_roofs = player.xz + around - roof_middle.xz;
+    const float2 spot = (on_roofs / WSMOD_ROOF_ACROSS_M + 0.5) * WSMOD_ROOF_TEXELS;
+    if (shows <= 0.02 || has_roofs == 0 || any(spot < 0) || any(spot >= WSMOD_ROOF_TEXELS)) {
+        return result;
+    }
+    const float solid = roofs.Load(int3(spot, 0));
+    if (solid < NOTHING_M) {
         return result;
     }
 
-    // down a plumb line, to where it goes into something: not just behind it, as behind a character's back
+    // down a plumb line past there, to where it goes into what the camera sees: not just behind something nearer
     const float step_m = LOOK_FROM_M * 2 / LOOKS;
-    float3 place = float3(player.x + around.x, player.y + LOOK_FROM_M, player.z + around.y);
+    float3 place = roof_middle + float3(on_roofs.x - roof_slant.x * solid, solid + LOOK_FROM_M,
+                                        on_roofs.y - roof_slant.y * solid);
     float before = 0;
     bool in_front = false;
     bool landed = false;
     [loop] for (uint i = 0; i <= LOOKS && !landed; i++) {
         float behind;
         const bool seen = look_behind(place, behind);
-        if (seen && in_front && behind >= 0 && behind < step_m * 1.5) {
+        if (seen && in_front && behind >= 0 && behind < step_m * 2) {
             place.y += step_m * behind / max(behind - before, 1e-4);
             landed = true;
         }

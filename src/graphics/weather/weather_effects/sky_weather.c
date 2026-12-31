@@ -48,7 +48,8 @@ static struct {
     float rain; ///< How hard it rains from the outdoors' skies, times how much there is of each,
     float outdoors; ///< and that alone.
     float outdoors_seen; ///< How much of what is seen are the outdoors' skies,
-    float seen; ///< and all of them, a room's too.
+    float rooms_seen; ///< are rooms' skies,
+    float seen; ///< and are all of them.
 } g_frame;
 
 /// Whether a sky has weather of its own.
@@ -199,6 +200,9 @@ static void after_sky(uint8_t* sky) {
     const float seen = wsmod_sky_share(sky);
     g_frame.seen += seen;
     const float outdoors = wsmod_sky_outdoor_share(sky);
+    if (!(outdoors > 0.0f) && wsmod_sky_room_share(sky) > 0.0f) {
+        g_frame.rooms_seen += seen;
+    }
     if (!(outdoors > 0.0f)) {
         return;
     }
@@ -224,11 +228,12 @@ void wsmod_sky_weather_show(const bool shown) {
 }
 
 /// The outdoors' skies' mean, times how much of what is seen they are.
-float wsmod_sky_weather_rain() {
+float wsmod_sky_weather_rain(const bool past_rooms) {
     if (!(g_frame.rain > 0.0f) || !(g_frame.seen > 0.0f)) {
         return 0.0f;
     }
-    const float rain = g_frame.rain / g_frame.outdoors * (g_frame.outdoors_seen / g_frame.seen);
+    const float counts = g_frame.outdoors_seen + (past_rooms ? g_frame.rooms_seen : 0.0f);
+    const float rain = g_frame.rain / g_frame.outdoors * (counts / g_frame.seen);
     return rain < 1.0f ? rain : 1.0f;
 }
 

@@ -9,6 +9,8 @@
 #ifndef WSMOD_WEATHER_RAIN_FALL_H
 #define WSMOD_WEATHER_RAIN_FALL_H
 
+#include "roof_map.h"
+
 #include "../../../platform/game/outdoor_light.h"
 
 #include <stdint.h>
@@ -46,6 +48,10 @@ typedef struct {
     float splash_m;
     float splash_opacity;
     float unused[3];
+    float roof_middle[3];
+    float has_roofs;
+    float roof_slant[2];
+    float unused_too[2];
 } WSModRainRows;
 
 /// What the rain is seen by in a frame.
@@ -55,6 +61,7 @@ typedef struct {
     const float* player; ///< Where the player stands, in the world.
     const float* light; ///< The light around, red, green, and blue.
     uint32_t height; ///< The picture's, in pixels.
+    const WSModRoofMap* roofs; ///< What keeps the rain out; nullptr: nothing does.
 } WSModRainView;
 
 /// How much there is to draw.
@@ -69,6 +76,12 @@ typedef struct {
 /// @param rain     How hard it rains, 0 to 1.
 /// @param seconds  The time since the last call.
 void wsmod_rain_fall(const WSModRainLook* look, float rain, float seconds);
+
+/// Call to learn how the rain falls, for the map of roofs.
+///
+/// @param look   How it looks.
+/// @param slant  Receives how far it moves along x and z while it falls a meter. How hard it rains does not matter.
+void wsmod_rain_slant(const WSModRainLook* look, float slant[2]);
 
 /// Call to learn the light in the drops: they are clear, and lit from all around.
 ///

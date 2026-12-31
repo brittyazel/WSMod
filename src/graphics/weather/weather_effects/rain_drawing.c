@@ -23,6 +23,7 @@ static_assert(sizeof(WSModRainRows) % 16 == 0, "whole rows, or Windows' Direct3D
 /// rain.hlsl's own slots.
 static constexpr UINT CONSTANTS_SLOT = 11;
 static constexpr UINT DEPTH_SLOT = 10;
+static constexpr UINT ROOFS_SLOT = 11;
 static constexpr UINT CORNERS = 6; ///< Of a drop, and of a splash.
 static constexpr size_t TIMINGS = 16;
 
@@ -40,6 +41,8 @@ static struct {
     ID3D11BlendState* over;
     ID3D11Buffer* constants;
     WSModD3D11FullState* games;
+    ID3D11Texture2D* roofs;
+    ID3D11ShaderResourceView* roofs_view;
 } g_res;
 
 static ID3D11ShaderResourceView* g_depth; ///< This frame's, held until it ends.
@@ -81,6 +84,38 @@ static bool make_objects() {
         g_res.broken = true;
     }
     return made;
+}
+
+/// Makes the texture for the map of roofs.
+///
+/// @return False if it cannot be made.
+static bool make_roofs() {
+    const D3D11_TEXTURE2D_DESC desc = {
+            .Width = WSMOD_ROOF_TEXELS, .Height = WSMOD_ROOF_TEXELS, .MipLevels = 1, .ArraySize = 1,
+            .Format = DXGI_FORMAT_R32_FLOAT, .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
+            .BindFlags = D3D11_BIND_SHADER_RESOURCE,
+        };
+    return SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &desc, nullptr, &g_res.roofs)) &&
+        SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_res.roofs, nullptr,
+                                                        &g_res.roofs_view));
+}
+
+/// Tries to make the texture once.
+bool wsmod_rain_drawing_take_roofs(ID3D11DeviceContext* context, const WSModRoofMap* roofs) {
+    static bool tried;
+    if (!tried) {
+        tried = true;
+        if (!make_roofs()) {
+            wsmod_log("weather: could not make a texture for the map of roofs: they do not keep the rain out");
+        }
+    }
+    if (!g_res.roofs_view) {
+        return false;
+    }
+    constexpr UINT row_bytes = WSMOD_ROOF_TEXELS * sizeof(float);
+    ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource*)g_res.roofs, 0, nullptr, roofs->heights, row_bytes,
+                                          0);
+    return true;
 }
 
 /// Lets go of the depth.
@@ -171,6 +206,7 @@ void wsmod_rain_drawing_draw(ID3D11DeviceContext* context, ID3D11ShaderResourceV
     ID3D11DeviceContext_VSSetConstantBuffers(context, CONSTANTS_SLOT, 1, &g_res.constants);
     ID3D11DeviceContext_PSSetConstantBuffers(context, CONSTANTS_SLOT, 1, &g_res.constants);
     ID3D11DeviceContext_VSSetShaderResources(context, DEPTH_SLOT, 1, &g_depth);
+    ID3D11DeviceContext_VSSetShaderResources(context, ROOFS_SLOT, 1, &g_res.roofs_view);
     ID3D11DeviceContext_PSSetShaderResources(context, DEPTH_SLOT, 1, &g_depth);
     ID3D11DeviceContext_OMSetBlendState(context, g_res.over, no_factor, 0xffffffff);
     draw(context, g_res.splash_vertex, g_res.splash_pixel, amount.splashes);

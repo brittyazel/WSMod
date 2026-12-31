@@ -8,6 +8,7 @@
 #include "options.h"
 #include "weather_effects/rain_drawing.h"
 #include "weather_effects/rain_fall.h"
+#include "weather_effects/roofs.h"
 #include "weather_effects/sky_weather.h"
 #include "zone_forecast/weather_file.h"
 #include "zone_forecast/weather_state.h"
@@ -22,6 +23,7 @@
 #include "../../platform/game/sky_things.h"
 #include "../../platform/game/world.h"
 #include "../../platform/log.h"
+#include "../../utils/interval.h"
 
 #include <windows.h>
 
@@ -52,6 +54,9 @@ static WSModFileSwitch g_off_switch;
 static uint64_t g_last_ms;
 static ID3D11DeviceContext* g_context;
 static WSModD3D11MarkCache g_role_cache;
+static bool g_roofs_worked; ///< In this frame.
+static uint32_t g_roofs_taken; ///< The version of the map of roofs that the graphics card has; 0: none.
+static uint64_t g_next_log_ms;
 
 /// Has every region get the weather the file asks for now, and logs it.
 static void use_file() {
@@ -86,12 +91,66 @@ static void use_tune_file() {
               (double)g_look.splash_opacity);
 }
 
+/// How hard it rains to be drawn: from inside a room too, once roofs are known.
+///
+/// @return 0 to 1.
+static float rain_to_draw() {
+    return wsmod_sky_weather_rain(wsmod_roofs_map(nullptr) != nullptr);
+}
+
+/// Goes on with the map of roofs, once a frame.
+static void work_on_roofs() {
+    const uint8_t* scene = wsmod_world_scene();
+    float player[3];
+    if (g_roofs_worked || !scene || !wsmod_world_player_place(player)) {
+        return;
+    }
+    g_roofs_worked = true;
+    float slant[2];
+    wsmod_rain_slant(&g_look, slant);
+    wsmod_roofs_work(scene, player, slant, GetTickCount64());
+}
+
+/// The map of roofs, once the graphics card has it too.
+///
+/// @param context  The immediate context.
+/// @return It, or nullptr.
+static const WSModRoofMap* roofs_to_draw(ID3D11DeviceContext* context) {
+    uint32_t version = 0;
+    const WSModRoofMap* roofs = wsmod_roofs_map(&version);
+    if (!roofs) {
+        return nullptr;
+    }
+    if (version != g_roofs_taken) {
+        if (!wsmod_rain_drawing_take_roofs(context, roofs)) {
+            return nullptr;
+        }
+        g_roofs_taken = version;
+    }
+    return roofs;
+}
+
+/// Logs what the map of roofs costs, now and then.
+///
+/// @param now_ms  The time.
+static void log_cost(const uint64_t now_ms) {
+    if (now_ms < g_next_log_ms) {
+        return;
+    }
+    unsigned maps;
+    const double took_ms = wsmod_roofs_took_ms(&maps);
+    if (g_next_log_ms != 0 && maps > 0) {
+        wsmod_log("weather: %u maps of roofs in 10 s, %.2f ms of the main thread each", maps, took_ms / maps);
+    }
+    g_next_log_ms = now_ms + WSMOD_LOG_INTERVAL_MS;
+}
+
 /// Draws the frame's rain, unless there is none, or the camera is under water.
 ///
 /// @param context  The immediate context, at a draw that reads the finished light.
 /// @param light    That draw's view of the light.
 static void draw_rain(ID3D11DeviceContext* context, ID3D11ShaderResourceView* light) {
-    const float rain = wsmod_sky_weather_rain();
+    const float rain = rain_to_draw();
     if (!(rain > 0.0f)) {
         return;
     }
@@ -109,6 +168,7 @@ static void draw_rain(ID3D11DeviceContext* context, ID3D11ShaderResourceView* li
     const WSModRainView view = {
             .to_clip = (const float*)(scene + WSMOD_SCENE_TO_CLIP), .eye = (const float*)(scene + WSMOD_SCENE_EYE),
             .player = player, .light = in_drops, .height = height,
+            .roofs = roofs_to_draw(context),
         };
     WSModRainRows rows;
     WSModRainAmount amount = wsmod_rain_rows(&g_look, rain, &view, &rows);
@@ -143,9 +203,10 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
 /// @param context  The immediate context.
 /// @return nullptr: the game's pixel shader is kept.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
-    if (!(wsmod_sky_weather_rain() > 0.0f)) {
+    if (!(wsmod_sky_weather_rain(true) > 0.0f)) {
         return nullptr; // a fine day costs nothing
     }
+    work_on_roofs(); // at the frame's first draw: the thread has until its end
     uint32_t role;
     if (!wsmod_d3d11_mark_drawn(&g_role_cache, context, &ROLE_GUID, &role, sizeof role)) {
         return nullptr;
@@ -177,7 +238,12 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     if (g_options.debug_tune && wsmod_file_text_changed(&g_tune, now_ms)) {
         use_tune_file();
     }
-    wsmod_rain_fall(&g_look, wsmod_sky_weather_rain(), seconds);
+    wsmod_roofs_frame_end();
+    g_roofs_worked = false;
+    if (g_options.debug_log_cost) {
+        log_cost(now_ms);
+    }
+    wsmod_rain_fall(&g_look, rain_to_draw(), seconds);
     wsmod_sky_weather_frame_end();
     wsmod_rain_drawing_frame_end(g_context);
     wsmod_weather_step(seconds);
@@ -197,6 +263,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 static void device_lost() {
     g_context = nullptr;
     wsmod_sky_weather_show(false);
+    wsmod_roofs_frame_end();
     wsmod_rain_drawing_frame_end(nullptr);
 }
 
@@ -219,6 +286,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("weather: nothing changed");
         return;
     }
+    (void)wsmod_roofs_start(); // else: it rains through them
     // else: never there
     (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH);
     (void)wsmod_file_text_init(&g_tune, TUNE_PATH);

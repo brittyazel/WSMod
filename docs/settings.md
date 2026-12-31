@@ -307,8 +307,8 @@ Off by default. A trial: rain and gray skies in Galeras, where the game has none
 Without the file it clears up. Places with rain or a storm of their own stay as they are, and so do those with a single
 mood, as light at midnight as at noon.
 
-Roofs do not keep the rain out yet: it falls through awnings and most buildings. Only what you see changes; the server
-is told nothing.
+Roofs keep the rain out within 32 m of you, and from inside you see it fall outside. Only what you see changes; the
+server is told nothing.
 
 An empty file `wsmod\weather_off` in the game folder brings the game's own skies back while it is there.
 

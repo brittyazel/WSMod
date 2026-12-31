@@ -86,6 +86,15 @@ ID3D11Texture2D* wsmod_d3d11_view_texture(ID3D11View* view, D3D11_TEXTURE2D_DESC
     return (ID3D11Texture2D*)view;
 }
 
+/// Checks that it is a map's.
+HRESULT wsmod_d3d11_create_texture_2d([[maybe_unused]] ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
+                                      const D3D11_SUBRESOURCE_DATA* data, ID3D11Texture2D** texture) {
+    CHECK(desc->Width == WSMOD_ROOF_TEXELS && desc->Format == DXGI_FORMAT_R32_FLOAT && data == nullptr);
+    did("make");
+    *texture = (ID3D11Texture2D*)&g_object;
+    return S_OK;
+}
+
 /// Something to hand around.
 WSModD3D11FullState* wsmod_d3d11_full_state_create() {
     return (WSModD3D11FullState*)&g_object;
@@ -284,7 +293,39 @@ static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext
     CHECK(first == 11 && count == 1);
 }
 
-/// Keeps what the shader's t10 is.
+/// The view of the map of roofs.
+///
+/// @param device    Not used.
+/// @param resource  The map.
+/// @param desc      None.
+/// @param view      Receives something.
+/// @return S_OK.
+static HRESULT STDMETHODCALLTYPE make_view([[maybe_unused]] ID3D11Device* device, ID3D11Resource* resource,
+                                           const D3D11_SHADER_RESOURCE_VIEW_DESC* desc,
+                                           ID3D11ShaderResourceView** view) {
+    CHECK((const Thing*)resource == &g_object && desc == nullptr);
+    *view = (ID3D11ShaderResourceView*)&g_object;
+    return S_OK;
+}
+
+/// Checks that whole rows are sent.
+///
+/// @param context      Not used.
+/// @param resource     The map.
+/// @param subresource  0.
+/// @param box          None: all of it.
+/// @param data         The heights.
+/// @param row          How many bytes a row has.
+/// @param slice        Not used.
+static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* context, ID3D11Resource* resource,
+                                     const UINT subresource, const D3D11_BOX* box, const void* data, const UINT row,
+                                     [[maybe_unused]] UINT slice) {
+    CHECK((const Thing*)resource == &g_object && subresource == 0 && box == nullptr);
+    CHECK(row == WSMOD_ROOF_TEXELS * 4 && *(const float*)data == 2.5f);
+    did("send");
+}
+
+/// Keeps what the shader's t10 is; t11 is the map of roofs.
 ///
 /// @param context  Not used.
 /// @param first    The slot.
@@ -292,8 +333,10 @@ static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext
 /// @param views    The view.
 static void STDMETHODCALLTYPE set_textures([[maybe_unused]] ID3D11DeviceContext* context, const UINT first,
                                            const UINT count, ID3D11ShaderResourceView* const* views) {
-    CHECK(first == 10 && count == 1);
-    g_depth_bound = (const Thing*)views[0];
+    CHECK((first == 10 || first == 11) && count == 1);
+    if (first == 10) {
+        g_depth_bound = (const Thing*)views[0];
+    }
 }
 
 /// Nothing to note.
@@ -352,6 +395,8 @@ int main() {
     g_view_methods.GetResource = view_resource;
     g_device_methods.CreateBlendState = make_blend;
     g_device_methods.CreateRenderTargetView = make_target;
+    g_device_methods.CreateShaderResourceView = make_view;
+    g_context_methods.UpdateSubresource = update;
     g_context_methods.VSSetShader = set_vertex_shader;
     g_context_methods.PSSetShader = set_pixel_shader;
     g_context_methods.VSSetConstantBuffers = set_constants;
@@ -384,6 +429,13 @@ int main() {
     CHECK(reads_light(0) == g_light.height && strcmp(end_frame(), "") == 0);
     light(true, true);
     CHECK(strcmp(end_frame(), "") == 0);
+
+    // the map of roofs: its texture is made once
+    static WSModRoofMap roofs;
+    roofs.heights[0] = 2.5f;
+    CHECK(wsmod_rain_drawing_take_roofs((ID3D11DeviceContext*)&g_context, &roofs));
+    CHECK(wsmod_rain_drawing_take_roofs((ID3D11DeviceContext*)&g_context, &roofs));
+    CHECK(strcmp(end_frame(), "make send send ") == 0);
 
     // a light of another size, and one that cannot be drawn into
     g_light.width = 32;

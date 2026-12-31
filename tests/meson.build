@@ -249,6 +249,8 @@ host_tests = [
     ['skybox/model_matrices', 'graphics/skybox/test_model_matrices.c',
      files(src / 'graphics/skybox/model_matrices.c')],
     ['game/closing', 'platform/game/test_closing.c', files(src / 'platform/game/closing.c')],
+    ['game/ground_shape', 'platform/game/test_ground_shape.c',
+     files(src / 'platform/game/ground_shape.c')],
     ['game/sky_things', 'platform/game/test_sky_things.c',
      files(src / 'platform/game/sky_models.c', src / 'platform/game/sky_things.c')],
     ['game/render_stage', 'platform/game/test_render_stage.c',
@@ -261,7 +263,10 @@ host_tests = [
     ['weather/weather_file', 'graphics/weather/zone_forecast/test_weather_file.c',
      files(src / 'graphics/weather/zone_forecast/weather_file.c')],
     ['weather/overcast', 'graphics/weather/weather_effects/test_overcast.c', files(src / 'graphics/weather/weather_effects/overcast.c')],
-    ['weather/rain_fall', 'graphics/weather/weather_effects/test_rain_fall.c', files(src / 'graphics/weather/weather_effects/rain_fall.c')],
+    ['weather/rain_fall', 'graphics/weather/weather_effects/test_rain_fall.c',
+     files(src / 'graphics/weather/weather_effects/rain_fall.c', src / 'graphics/weather/weather_effects/roof_map.c')],
+    ['weather/roof_map', 'graphics/weather/weather_effects/test_roof_map.c',
+     files(src / 'graphics/weather/weather_effects/roof_map.c')],
     ['weather/options', 'graphics/weather/test_options.c', files(src / 'graphics/weather/options.c')],
     ['weather/sky_weather', 'graphics/weather/weather_effects/test_sky_weather.c',
      files(src / 'graphics/weather/weather_effects/overcast.c',
@@ -360,6 +365,19 @@ test('lod/stand_ins', executable(
          native : true,
          c_args : sanitize + ['-fshort-wchar'],
          link_args : sanitize + ['-lm']
+     ),
+     suite : 'host'
+)
+
+# How the weather's map of roofs is made, a square of ground a frame: the pool's header has names of Windows.
+test('weather/roofs', executable(
+         'test_weather_roofs',
+         files('graphics/weather/weather_effects/test_roofs.c', 'support/check.c', 'support/stand_in_log.c'),
+         files(src / 'graphics/weather/weather_effects/roof_map.c', src / 'graphics/weather/weather_effects/roofs.c'),
+         include_directories : [include_directories('support/windows'), test_inc],
+         native : true,
+         c_args : sanitize + ['-fshort-wchar', '-Wno-format'],
+         link_args : sanitize + ['-lm', '-pthread']
      ),
      suite : 'host'
 )

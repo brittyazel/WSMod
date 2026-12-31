@@ -32,4 +32,8 @@
 #define WSMOD_SPLASH_S 0.3
 #define WSMOD_SPLASH_TURNS 4096
 
+/// The map of roofs around the player: so many meters across, in so many spots each way (a power of 2).
+#define WSMOD_ROOF_ACROSS_M 64
+#define WSMOD_ROOF_TEXELS 256
+
 #endif

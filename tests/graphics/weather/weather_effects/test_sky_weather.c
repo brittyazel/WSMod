@@ -24,6 +24,7 @@ static constexpr size_t PLACES = 4;
 static WSModSkyWatcher g_watcher;
 static float g_share = 1.0f;
 static float g_outdoors = 1.0f;
+static float g_room; ///< How much a sky is a room's.
 
 static uint8_t g_skies[0xbc0]; ///< What works the skies out.
 
@@ -90,7 +91,7 @@ static void work_out(Sky* made) {
 static float frame(Sky* made) {
     wsmod_sky_weather_frame_end();
     work_out(made);
-    return wsmod_sky_weather_rain();
+    return wsmod_sky_weather_rain(false);
 }
 
 /// Has it rain.
@@ -120,6 +121,11 @@ float wsmod_sky_share([[maybe_unused]] const uint8_t* sky) {
 /// As the test says.
 float wsmod_sky_outdoor_share([[maybe_unused]] const uint8_t* sky) {
     return g_outdoors;
+}
+
+/// As the test says.
+float wsmod_sky_room_share([[maybe_unused]] const uint8_t* sky) {
+    return g_room;
 }
 
 /// All are the world's.
@@ -169,8 +175,15 @@ static void test_rain() {
         work_out(&galeras);
         g_share = inside;
         g_outdoors = 0.0f;
+        g_room = 1.0f;
         work_out(&room);
-        CHECK(near(wsmod_sky_weather_rain(), 0.5f * (1.0f - inside), 1e-6f));
+        g_room = 0.0f;
+        CHECK(near(wsmod_sky_weather_rain(false), 0.5f * (1.0f - inside), 1e-6f));
+        CHECK(near(wsmod_sky_weather_rain(true), 0.5f, 1e-6f)); // what roofs let through is seen from inside
+        // a sky that a quest has put over all hides the rain either way
+        g_share = 1.0f;
+        work_out(&room);
+        CHECK(wsmod_sky_weather_rain(true) < 0.26f);
     }
     g_share = 1.0f;
     g_outdoors = 1.0f;
@@ -196,14 +209,14 @@ static void test_border() {
             g_share = g_outdoors = 0.25f;
             work_out(&algoroc);
         }
-        CHECK(near(wsmod_sky_weather_rain(), 0.75f, 1e-6f));
+        CHECK(near(wsmod_sky_weather_rain(false), 0.75f, 1e-6f));
     }
     wsmod_sky_weather_frame_end();
     g_share = g_outdoors = 0.85f;
     work_out(&galeras);
     g_share = g_outdoors = 0.15f;
     work_out(&thayd);
-    CHECK(near(wsmod_sky_weather_rain(), 1.0f, 1e-6f));
+    CHECK(near(wsmod_sky_weather_rain(false), 1.0f, 1e-6f));
     g_share = g_outdoors = 1.0f;
 }
 
@@ -220,7 +233,7 @@ static void test_light() {
     CHECK(wsmod_float_at(galeras.sky, 0x9b0) == once);
     wsmod_sky_weather_show(false);
     frame(&galeras);
-    CHECK(wsmod_float_at(galeras.sky, 0x9b0) == 0.5f && wsmod_sky_weather_rain() == 0.0f);
+    CHECK(wsmod_float_at(galeras.sky, 0x9b0) == 0.5f && wsmod_sky_weather_rain(false) == 0.0f);
     wsmod_sky_weather_show(true);
 }
 

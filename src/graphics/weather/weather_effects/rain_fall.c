@@ -33,9 +33,17 @@ static double g_turns;
 /// @param speed  Receives it, in meters a second.
 static void speed_of(const WSModRainLook* look, const float rain, float speed[3]) {
     const float down = look->speed * (LEAST_SPEED + (1.0f - LEAST_SPEED) * rain);
-    speed[0] = WIND[0] * look->slant * down;
+    float slant[2];
+    wsmod_rain_slant(look, slant);
+    speed[0] = slant[0] * down;
     speed[1] = -down;
-    speed[2] = WIND[1] * look->slant * down;
+    speed[2] = slant[1] * down;
+}
+
+/// The wind's way, as far as the look has it.
+void wsmod_rain_slant(const WSModRainLook* look, float slant[2]) {
+    slant[0] = WIND[0] * look->slant;
+    slant[1] = WIND[1] * look->slant;
 }
 
 /// Each way by itself, starting anew after the period.
@@ -95,6 +103,13 @@ WSModRainAmount wsmod_rain_rows(const WSModRainLook* look, const float rain, con
     rows->to_meters[1] = depth[3] - times * along[3];
     for (int i = 0; i < 3; i++) {
         rows->player[i] = view->player[i] - view->eye[i];
+    }
+    if (view->roofs) {
+        rows->has_roofs = 1.0f;
+        for (int i = 0; i < 3; i++) {
+            rows->roof_middle[i] = view->roofs->middle[i] - view->eye[i];
+        }
+        memcpy(rows->roof_slant, view->roofs->slant, sizeof rows->roof_slant);
     }
     rows->turns = (float)g_turns;
     rows->splash_m = look->splash_m;
