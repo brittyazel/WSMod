@@ -276,7 +276,6 @@ static void test_error() {
         same = body[4 + i] == (char)('a' + i % 23);
     }
     CHECK(same && strcmp(body + 4 + BODY, LAST) == 0);
-    Sleep(50);
     CHECK(GetFileAttributesW(g_file) == INVALID_FILE_ATTRIBUTES);
 }
 
@@ -309,7 +308,6 @@ static void test_many() {
     report(0xcfff0001, 0);
     CHECK(g_sent < 0 && strstr(stand_in_log_last(), "is not sent"));
     CHECK(wait_for_lines(7) && atomic_load(&g_answers) == 6 && g_games_sends == 5);
-    Sleep(50);
     report(0xcfff0001, 0); // there is room again
     CHECK(g_sent == S_OK && wait_for_lines(8) && atomic_load(&g_answers) == 7);
 }

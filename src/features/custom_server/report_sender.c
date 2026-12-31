@@ -245,6 +245,9 @@ static DWORD WINAPI send_thread(void* parameter) {
     const int64_t start = wsmod_clock_ticks();
     const DWORD status = send_report(job);
     const double seconds = wsmod_clock_ms(wsmod_clock_ticks() - start) / 1000.0;
+    // before the log says so: its line means that the file is gone and that there is room for another report
+    free_job(job);
+    atomic_fetch_sub(&g_sending, 1);
     if (status != 0) {
         wsmod_log("custom_server: the game found an error; its report was sent in the background in %.1f s (answer %lu)",
                   seconds, status);
@@ -253,8 +256,6 @@ static DWORD WINAPI send_thread(void* parameter) {
         wsmod_log("custom_server: the game found an error; its report could not be sent (tried for %.1f s), it is in "
                   "the game's folder Errors", seconds);
     }
-    free_job(job);
-    atomic_fetch_sub(&g_sending, 1);
     return 0;
 }
 
