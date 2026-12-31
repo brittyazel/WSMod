@@ -223,10 +223,11 @@ bool wsmod_custom_server_options_read(const WSModIniSection* section, WSModCusto
         !read_checked(section, "realm_data_center_id", valid_data_center_id, "bad realm_data_center_id (1-4 digits)",
                       out->realm_data_center_id, err, err_size) ||
         !read_checked(section, "custom_args", valid_args, "bad custom_args (printable ASCII only)", out->custom_args,
-                      err, err_size) ||
-        !wsmod_ini_section_flag(section, "debug_dump_errors", &out->debug_dump_errors, err, err_size)) {
+                      err, err_size)) {
         return false;
     }
+    // the server does not depend on it: a mistake in it leaves it off, and only the message says so
+    (void)wsmod_ini_section_flag(section, "debug_dump_errors", &out->debug_dump_errors, err, err_size);
     if (out->auth_nc[0] == '\0') {
         strcpy(out->auth_nc, out->auth);
     }

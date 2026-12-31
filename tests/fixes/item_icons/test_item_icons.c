@@ -115,6 +115,21 @@ static void test_other_gear() {
     CHECK(wsmod_item_icons_correct(4178, u"Icon_ItemArmorLegs_pants_0002") == nullptr);
 }
 
+/// A mask that the game gives the look of a glove keeps its helmet's icon; gloves of that look get theirs. Helmets get
+/// a helmet's for a helmet's, also those whose name says neither head nor helmet, and one that shows shoulders does.
+static void test_helmet_icon_stays_on_head() {
+    static constexpr uint32_t GLOVE = 4315;
+    static constexpr uint32_t ROBOT_HEAD = 4552;
+    CHECK(wsmod_item_icons_correct(GLOVE, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_04") == nullptr);
+    CHECK(wsmod_item_icons_correct(GLOVE, u"Icon_ItemArmorHead_goggles_0001") == nullptr);
+    CHECK(same(wsmod_item_icons_correct(GLOVE, u"IconSprites:Icon_ItemArmor_Medium_Armor_Gloves_01"),
+               u"IconSprites:Icon_ItemArmorHands_Medium_Armor_019_Hands"));
+    CHECK(same(wsmod_item_icons_correct(GAS_MASK, u"Icon_ItemArmor_Medium_Armor_Helm_05"),
+               u"IconSprites:Icon_ItemMisc_Gas_Mask"));
+    CHECK(same(wsmod_item_icons_correct(ROBOT_HEAD, u"ClientSprites:Icon_ItemArmor_Light_Armor_Shoulders_04"),
+               u"IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_04"));
+}
+
 /// The colors of a model have one icon, also if it is that of a costume of the same shape, and goggles the one of their
 /// color. The one look of a set that has icons of its own has those. A look that is on two parts of the body has none.
 static void test_colors() {
@@ -273,6 +288,7 @@ static void test_hook() {
 int main() {
     test_wrong_icon();
     test_other_gear();
+    test_helmet_icon_stays_on_head();
     test_colors();
     test_left_alone();
     test_close_match();

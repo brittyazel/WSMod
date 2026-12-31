@@ -378,6 +378,22 @@ static const char16_t* const ORDINARY[] = {
         u"_sword2H_0",
     };
 
+/// What the names of the icons for what is worn on the head have in them, one or the other.
+static const char16_t* const HEAD[] = {u"Head", u"_Helm", u"_Gas_Mask", u"Hat"};
+
+/// Whether an icon is for something worn on the head.
+///
+/// @param icon  Its name.
+/// @return True if it is.
+static bool is_for_head(const char16_t* icon) {
+    for (size_t i = 0; i < sizeof HEAD / sizeof HEAD[0]; i++) {
+        if (wsmod_icon_name_has(icon, HEAD[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// Whether an icon is one of those for ordinary armor and weapons.
 ///
 /// @param icon  Its name.
@@ -413,6 +429,10 @@ const char16_t* wsmod_item_icons_correct(const uint32_t display, const char16_t*
     }
     const Look* const look = find(display);
     if (look == nullptr || wsmod_icon_name_has(icon, look->fits) || !is_ordinary(icon)) {
+        return nullptr;
+    }
+    // other gear never has a helmet's icon by mistake: what does is a mask that the game gives the look of a glove
+    if (is_for_head(icon) && !is_for_head(look->icon)) {
         return nullptr;
     }
     return look->icon;

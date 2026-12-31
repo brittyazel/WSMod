@@ -22,7 +22,8 @@
 /// @param display  The item's look: a row of the game's ItemDisplay table.
 /// @param icon     The name of its icon, as in the game's tables; nullptr for none.
 /// @return The name of the icon it should have, which stays valid; nullptr to leave it as it is: there is none that
-///         shows it, it has that one already, or it has one that is not among those for ordinary gear.
+///         shows it, it has that one already, it has one that is not among those for ordinary gear, or it has a
+///         helmet's and looks like something else (a mask with the look of a glove).
 [[nodiscard]] const char16_t* wsmod_item_icons_correct(uint32_t display, const char16_t* icon);
 
 #endif

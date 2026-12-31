@@ -70,6 +70,9 @@ static void read_settings(const WSModIniSection* settings, WSModCustomServerOpti
         tell_and_end(error);
     }
     else {
+        if (error[0] != '\0') {
+            wsmod_log("custom_server: a debugging key is left at its default (%s)", error);
+        }
         return;
     }
     static const WSModIniSection none = {.name = "custom_server"};

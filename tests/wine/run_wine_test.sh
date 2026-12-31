@@ -496,6 +496,14 @@ expect "bad value, but an /auth of the player's own: the rest is the defaults'" 
 expect "bad value, but an /auth of the player's own: no reports are sent" "$DIR/wsmod.log" "banners from http://own.example.org/banners/, crash reports to nowhere"
 expect_not "bad value, but an /auth of the player's own: no window" "$DIR/wsmod.log" "dialog:"
 
+# run 4a2: a bad value of its debugging key in diagnostics.ini is told in the log, and the game starts all the same
+printf '%s\n' '[custom_server]' 'auth = test.example.org' > "$SETTINGS"
+printf '%s\n' '[custom_server]' 'debug_dump_errors = on' > "$DIAGNOSTICS"
+KEEP_DIAGNOSTICS=1 run_again stdout4a2.txt
+expect "bad debugging key: the server is used"        "$DIR/stdout4a2.txt" "argv1=test.example.org"
+expect "bad debugging key: told in the log, with its file and line" "$DIR/wsmod.log" "custom_server: a debugging key is left at its default (diagnostics.ini line 3: debug_dump_errors: expected yes or no: on)"
+expect_not "bad debugging key: no window"             "$DIR/wsmod.log"   "dialog:"
+
 # run 4b: a typo in a key name of this feature is refused too
 printf '%s\n' '[custom_server]' 'sever = test.example.org' > "$SETTINGS"
 run_again stdout4b.txt || true # it ends before the program starts

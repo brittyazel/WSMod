@@ -425,7 +425,12 @@ minhook = static_library(
 # -------------------------- Loader ----------------------------
 # --------------------------------------------------------------
 # This is the DLL that is dropped next to WildStar64.exe as VERSION.dll
-loader_args = ['-static-libgcc', '-Wl,--kill-at', '-Wl,--no-insert-timestamp'] # no PE timestamp: rebuilds match
+loader_args = [
+    '-static-libgcc',
+    '-Wl,--kill-at',
+    '-Wl,--no-insert-timestamp', # no PE timestamp: rebuilds match
+    '-Wl,--strip-debug' # MinGW's libraries bring debug info of their own (300 KB of it on Ubuntu); the symbols stay
+]
 shared_library(
     'version', utils_sources, platform_sources, core_sources, feature_sources, fixes_sources, performance_sources,
     graphics_sources,

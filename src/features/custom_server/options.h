@@ -106,13 +106,14 @@ typedef struct {
     "debug_dump_errors = no\n"
 
 /// Call with the feature's section to get the settings. Unset keys keep their defaults, so an empty section
-/// means the default server; an unknown key or a bad value returns false with a one-line reason naming the line.
+/// means the default server; an unknown key or a bad value returns false with a one-line reason naming the line. Only a
+/// bad debug_dump_errors does not: it stays off, and the reason is there though this returns true.
 ///
 /// @param section   The [custom_server] section.
 /// @param out       Receives the settings.
-/// @param err       Receives a one-line message if reading fails.
+/// @param err       Receives a one-line message if there is a mistake, else an empty one.
 /// @param err_size  Size of `err`, in bytes.
-/// @return False if the section has a mistake.
+/// @return False if the section has a mistake, other than in debug_dump_errors.
 [[nodiscard]] bool wsmod_custom_server_options_read(const WSModIniSection* section, WSModCustomServerOptions* out,
                                                     char* err, size_t err_size);
 

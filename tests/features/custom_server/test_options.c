@@ -76,6 +76,13 @@ static void test_custom_server_options() {
     CHECK(!options.debug_dump_errors);
     CHECK(read_section("[custom_server]\ndebug_dump_errors = yes\n", &options, err, sizeof err) &&
         options.debug_dump_errors);
+    CHECK(err[0] == '\0');
+
+    // a mistake in that debugging key does not keep the player from the server: it is told, and stays off
+    CHECK(read_section("[custom_server]\nauth = play.example.org\ndebug_dump_errors = on\n", &options, err, sizeof err));
+    CHECK(strcmp(err, "line 3: debug_dump_errors: expected yes or no: on") == 0);
+    CHECK(!options.debug_dump_errors && strcmp(options.auth, "play.example.org") == 0 &&
+        strcmp(options.auth_nc, "play.example.org") == 0);
 
     // unset keys keep the defaults: an empty section, or no section at all, also means Bezgelor
     CHECK(read_section("[custom_server]\n", &options, err, sizeof err));
