@@ -340,7 +340,7 @@ static const Look LOOKS[] = {
         {{4142}, u"IconSprites:Icon_ItemArmorLegs_pants_0002", u"ants_0"},
         {{4090}, u"IconSprites:Icon_ItemArmor_Light_Armor_Pants_04", u"ants_0"},
         {{680}, u"IconSprites:Icon_ItemArmor_Medium_Armor_Pants_03", u"ants_0"},
-        {{4542}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Pants_01", u"ants_0"},
+        {{4542}, u"IconSprites:Icon_ItemArmor_Medium_Armor_Pants_04", u"ants_0"},
         {{1138}, u"IconSprites:Icon_ItemArmorFeet_UI_Item_Focal_Boot_001", u"oot"},
         {{3814}, u"IconSprites:Icon_ItemArmorFeet_UI_Item_Arcane_Boot_001", u"oot"},
         {{4086, 4092}, u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_03", u"oot"},

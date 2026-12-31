@@ -88,7 +88,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         wsmod_log("item_icons: hooking the code that gives items their icons failed, nothing changed");
         return;
     }
-    wsmod_log("item_icons: gear has the icon that shows it, or helmets one of the same kind, where the game has one");
+    wsmod_log("item_icons: gear has the icon that shows it, or one of the same kind, where the game has one");
 }
 
 const WSModFeature wsmod_item_icons_feature = {
@@ -97,7 +97,7 @@ const WSModFeature wsmod_item_icons_feature = {
         .description =
         "# On by default. Many helmets, and some other armor and weapons, have the icon of something else: a gas mask\n"
         "# that of a helmet with a visor. This gives them the game's icon that shows them, where there is one that\n"
-        "# clearly does. What is worn looks as before.\n",
+        "# clearly does, or else one of the same kind of thing. What is worn looks as before.\n",
         .default_settings = nullptr,
         .diagnostics_settings = nullptr,
         .keys = nullptr,

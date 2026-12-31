@@ -517,6 +517,7 @@ crashed the same way when given more than one value, and no longer does. It has 
 A fix for a mistake of the game itself. Much ordinary gear has the icon of something else: a gas mask that of a helmet
 with a visor, some boots that of pants. This gives a piece the one of the game's own icons that shows it, where there is
 one that clearly does, in all of its colors: 37 models of helmets, 20 of shoulders, 16 of chests, 9 of pants, 16 of
-boots, 12 of gloves, and 13 of weapons. Another 37 models of helmets that no icon shows get one of the same kind if
-theirs shows something else, like goggles for a hood. All else keeps the icon it has. What is worn looks as before. It
-has no settings.
+boots, 12 of gloves, and 13 of weapons. Another 37 models of helmets, 27 of shoulders, 30 of
+chests, 22 of pants, 38 of boots, 21 of gloves, and 23 of weapons that no icon shows get one of the same kind if theirs
+shows something else, like goggles for a hood, a shirt for a breastplate, or a psyblade with fewer blades. All else
+keeps the icon it has. What is worn looks as before. It has no settings.

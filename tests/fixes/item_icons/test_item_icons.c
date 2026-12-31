@@ -171,24 +171,56 @@ static void test_close_match() {
     CHECK(wsmod_item_icons_close_match(MASKED_HOOD, nullptr) == nullptr);
 }
 
-/// No look is in both lists: an icon that shows it would be taken for one that does not.
-static void test_lists_apart() {
-    static const char16_t* const ICONS[] = {u"goggles_0009", u"_Light_Armor_Helm_04", u"_Heavy_Armor_Helm_09"};
+/// Other gear without an icon of its own gets one of its kind too: plates for a shirt and cloth for plates, a boot for
+/// a shoe, a psyblade with as many blades. Only icons for the same part of the body count, and plain ones of shoulders
+/// stay.
+static void test_close_match_other_gear() {
+    enum { BREASTPLATE = 4108, VEST = 678, PLAIN_PANTS = 4437, BOOT = 4127, THREE_BLADES = 3148, BENT_PLATE = 4458 };
+    CHECK(same(wsmod_item_icons_close_match(BREASTPLATE, u"Icon_ItemArmorChest_shirt_0002"),
+               u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_04"));
+    CHECK(wsmod_item_icons_close_match(BREASTPLATE, u"Icon_ItemArmor_Medium_Armor_Chest_03") == nullptr);
+    CHECK(same(wsmod_item_icons_close_match(VEST, u"Icon_ItemArmor_Medium_Armor_Chest_03"),
+               u"IconSprites:Icon_ItemArmor_Medium_Armor_Chest_01"));
+    CHECK(wsmod_item_icons_close_match(VEST, u"Icon_ItemArmorChest_shirt_0002") == nullptr);
+    CHECK(same(wsmod_item_icons_close_match(PLAIN_PANTS, u"Icon_ItemArmor_Heavy_Armor_Pants_04"),
+               u"IconSprites:Icon_ItemArmor_Medium_Armor_Pants_04"));
+    CHECK(same(wsmod_item_icons_close_match(BOOT, u"Icon_ItemArmorFeet_boot_0003"),
+               u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_03"));
+    CHECK(wsmod_item_icons_close_match(BOOT, u"Icon_ItemArmor_Heavy_Armor_Gloves_01") == nullptr);
+    CHECK(same(wsmod_item_icons_close_match(THREE_BLADES, u"Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001"),
+               u"IconSprites:Icon_ItemWeapon_Psyblade_01"));
+    CHECK(same(wsmod_item_icons_close_match(BENT_PLATE, u"Icon_ItemArmor_Heavy_Armor_Shoulders_02"),
+               u"IconSprites:Icon_ItemArmorShoulders_shoulder_0002"));
+    CHECK(wsmod_item_icons_close_match(BENT_PLATE, u"Icon_ItemArmorShoulders_shoulder_0001") == nullptr);
+}
+
+/// The lists do not get in each other's way: they never both have an answer for a look and its icon, and what the first
+/// one gives the second one leaves alone.
+static void test_lists_agree() {
+    // two or more kinds of each part, so that one is not that of the look
+    static const char16_t* const ICONS[] = {
+            u"goggles_0009", u"_Light_Armor_Helm_04", u"_Light_Armor_Shoulders_01", u"_Heavy_Armor_Shoulders_09",
+            u"_ItemArmorChest_shirt_0009", u"_Heavy_Armor_Chest_09", u"_pants_0009", u"_Heavy_Armor_Pants_09",
+            u"_boot_0009", u"_Heavy_Armor_Boots_09", u"_glove_0009", u"_Heavy_Armor_Gloves_09",
+            u"_Psyblade_03", u"_Psyblade_04", u"_Claws_02", u"_Claws_03",
+        };
     static constexpr uint32_t PAST_LAST_DISPLAY = 10000;
-    uint32_t correct = 0;
-    uint32_t close = 0;
+    uint32_t correct_count = 0;
+    uint32_t close_count = 0;
     for (uint32_t display = 1; display < PAST_LAST_DISPLAY; display++) {
-        bool is_correct = false;
-        bool is_close = false;
         for (size_t i = 0; i < sizeof ICONS / sizeof ICONS[0]; i++) {
-            is_correct = is_correct || wsmod_item_icons_correct(display, ICONS[i]) != nullptr;
-            is_close = is_close || wsmod_item_icons_close_match(display, ICONS[i]) != nullptr;
+            const char16_t* const correct = wsmod_item_icons_correct(display, ICONS[i]);
+            const char16_t* const close = wsmod_item_icons_close_match(display, ICONS[i]);
+            CHECK(correct == nullptr || wsmod_item_icons_close_match(display, correct) == nullptr);
+            CHECK(close == nullptr || wsmod_item_icons_close_match(display, close) == nullptr);
+            if (correct != nullptr) {
+                correct_count++;
+                CHECK(close == nullptr);
+            }
+            close_count += close != nullptr;
         }
-        CHECK(!is_correct || !is_close);
-        correct += is_correct;
-        close += is_close;
     }
-    CHECK(correct > 0 && close > 0);
+    CHECK(correct_count > 0 && close_count > 0);
 }
 
 /// Another build, or a hook that fails, is left alone.
@@ -244,7 +276,8 @@ int main() {
     test_colors();
     test_left_alone();
     test_close_match();
-    test_lists_apart();
+    test_close_match_other_gear();
+    test_lists_agree();
     test_nothing_changed();
     g_hooks_work = true;
     wsmod_item_icons_feature.apply(nullptr);
