@@ -12,15 +12,17 @@
 #include "light_probe/light_probe.h"
 #include "message_injector/message_injector.h"
 #include "packet_log/packet_log.h"
+#include "patch_times/patch_times.h"
 #include "sender_tracer/sender_tracer.h"
 #include "stack_dump/stack_dump.h"
 #include "time_of_day/time_of_day.h"
 
-// order matters: the command line is settled first (the program name goes before arguments are supplied), then come the
-// diagnostics
+// order matters: the command line is settled first (the program name goes before arguments are supplied); the
+// diagnostics come last
 static const WSModFeature* const FEATURES[] = {
         &wsmod_args_fixer_feature,
         &wsmod_custom_server_feature,
+        &wsmod_patch_times_feature,
         &wsmod_stack_dump_feature,
         &wsmod_event_tracer_feature,
         &wsmod_sender_tracer_feature,
@@ -38,6 +40,7 @@ static const WSModFeature* const FEATURES[] = {
 static const WSModFeature* const SERVER[] = {
         &wsmod_custom_server_feature,
         &wsmod_args_fixer_feature,
+        &wsmod_patch_times_feature,
     };
 static const WSModFeature* const DIAGNOSTICS[] = {
         &wsmod_stack_dump_feature,

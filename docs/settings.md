@@ -54,6 +54,14 @@ the game has of its own to the server (see [custom-server.md](features/custom-se
 
 Removes the program name from the front of the command line, which the game needs to start. It has no settings.
 
+### `patch_times`
+
+Lets the game start whatever the dates of the files in its `Patch` folder are. The game compares the date of each
+`Patch\*.index` file with the one noted in `Patch\Patch.index`. If they are more than two seconds apart, as they can be
+after copying or unpacking the game, it opens the old launcher, which looks for a patch server that is gone: "Patch
+failed. Failed to connect to patch server. (a02f0067)". This leaves out the comparison of the dates only. The game still
+checks the size and the content (by its SHA-1) of each file, and the files are not changed. It has no settings.
+
 ## Graphics
 
 ### `shadows`

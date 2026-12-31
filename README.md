@@ -72,7 +72,8 @@ All but `job_workers` are still marked experimental. They do the most on DXVK, w
 ### And also
 
 - **Playing on a community server** (on by default): [`custom_server`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#custom_server) and [`args_fixer`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#args_fixer) start the game without a
-  launcher or a script. See [Playing on another server](#playing-on-another-server).
+  launcher or a script. See [Playing on another server](#playing-on-another-server). [`patch_times`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#patch_times) lets a copy of
+  the game start whose patch files have other dates.
 - **Mods**: DLLs in `wsmod/mods/` can hook game functions by address and call back into the game. None ship yet; there
   are [examples](https://github.com/brittyazel/WSMod/tree/main/examples) to start from.
 - **[Diagnostics](https://github.com/brittyazel/WSMod/blob/main/docs/features/diagnostics.md)** (off by default), for mapping the game's protocol and rendering:
@@ -135,6 +136,10 @@ The other settings, and what happens to arguments you give the game yourself: [d
   fresh one, and start the game again.
 - **The old launcher opens instead of the game:** the game got no `/auth`. Check that `custom_server` and `args_fixer`
   are both `enabled = yes` in `settings.ini`.
+- **"Patch failed. Failed to connect to patch server. (a02f0067)":** this is the old launcher, `WildStar.exe`. Start
+  `Client64/WildStar64.exe` instead. If that is what you started, look in `wsmod.log` for a line of `patch_times`. If it
+  says that the patch files may have any date, an `.index` file in `Patch/` is damaged or of another version: copy the
+  `Patch` folder again.
 - **The game does not start, or stutters, on DXVK:** see the troubleshooting in [docs/DXVK.md](https://github.com/brittyazel/WSMod/blob/main/docs/DXVK.md#troubleshooting).
   Deleting `d3d11.dll` and `dxgi.dll` from `Client64/` (or `Client64/wsmod/mods/`) puts the game back on Windows' own Direct3D.
 - **Antivirus flags `version.dll`:** proxy-DLL loaders look like injectors to heuristic scanners (see [docs/RELEASING.md](https://github.com/brittyazel/WSMod/blob/main/docs/RELEASING.md)), so a

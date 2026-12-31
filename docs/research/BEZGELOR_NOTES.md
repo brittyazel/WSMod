@@ -356,6 +356,7 @@ Features involved, each a section in `wsmod\settings.ini` (`stack_dump` in `wsmo
 | Feature | Job |
 |---|---|
 | `args_fixer` | removes the program name from the front of the command line (section 3) |
+| `patch_times` | has the client start whatever the dates of the `Patch\*.index` files are; it otherwise opens the old launcher, which fails with a02f0067. Size and SHA-1 are still checked |
 | `custom_server` | supplies `/auth`, `/authNc`, `/lang`, `/patcher`, `/SettingsKey`, `/realmDataCenterId` when the game was started without them, and gives the game its web addresses in place of those in the table and the executable. A player sets `auth`; the rest follows from it, and each has a key of its own |
 | `stack_dump` | off by default. Diagnostic: logs every thread's call stack to `wsmod.log` |
 

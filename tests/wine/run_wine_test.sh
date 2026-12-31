@@ -236,14 +236,14 @@ expect "diagnostics.ini has an [event_tracer] section"    "$DIAGNOSTICS" "[event
 expect "diagnostics.ini has a [sender_tracer] section"    "$DIAGNOSTICS" "[sender_tracer]"
 expect "diagnostics.ini has a [message_injector] section" "$DIAGNOSTICS" "[message_injector]"
 expect "diagnostics.ini has a [packet_log] section"       "$DIAGNOSTICS" "[packet_log]"
-order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -12 | tr '\n' ' ')
-if [ "$order" = "custom_server args_fixer shadows ssao cmaa2 terrain_detail foliage lighting distance_render lod godrays skybox " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
+order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -13 | tr '\n' ' ')
+if [ "$order" = "custom_server args_fixer patch_times shadows ssao cmaa2 terrain_detail foliage lighting distance_render lod godrays skybox " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
 banners=$(grep -E '^# (SERVER|GRAPHICS|PERFORMANCE|FIXES|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
 if [ "$banners" = "SERVER GRAPHICS PERFORMANCE FIXES " ]; then echo "ok   settings.ini: a banner above each group, in order"
 else echo "FAIL settings.ini: the banners are $banners"; fail=1; fi
 before_graphics=$(sed -n '/^# GRAPHICS:/q;/^\[/p' "$SETTINGS" | tr -d '[]' | tr '\n' ' ')
-if [ "$before_graphics" = "custom_server args_fixer " ]; then echo "ok   settings.ini: the graphics banner comes after the server's sections"
+if [ "$before_graphics" = "custom_server args_fixer patch_times " ]; then echo "ok   settings.ini: the graphics banner comes after the server's sections"
 else echo "FAIL settings.ini: before the graphics banner: $before_graphics"; fail=1; fi
 expect "settings.ini default: auth line"             "$SETTINGS" "auth = bezgelor.com"
 expect "settings.ini default: auth_nc line"          "$SETTINGS" "auth_nc ="
@@ -261,6 +261,7 @@ expect "settings.ini default: realm line"            "$SETTINGS" "realm_data_cen
 expect "settings.ini default: custom_args shown, empty" "$SETTINGS" "custom_args ="
 expect_first_setting "settings.ini default: custom_server starts with enabled = yes" "$SETTINGS" custom_server "enabled = yes"
 expect_first_setting "settings.ini default: args_fixer starts with enabled = yes" "$SETTINGS" args_fixer "enabled = yes"
+expect_first_setting "settings.ini default: patch_times starts with enabled = yes" "$SETTINGS" patch_times "enabled = yes"
 expect "log: args_fixer ran"                          "$DIR/wsmod.log" "feature: args_fixer"
 expect "log: custom_server ran"                       "$DIR/wsmod.log" "feature: custom_server"
 expect_first_setting "diagnostics.ini default: stack_dump starts with enabled = no" "$DIAGNOSTICS" stack_dump "enabled = no"
@@ -566,6 +567,7 @@ expect "enabled = yes: frame_probe watches for its file"  "$DIR/wsmod.log" "capt
 expect_not "enabled = yes: frame_probe and the graphics features share the hooks" "$DIR/wsmod.log" "could not hook D3D11CreateDevice"
 expect "enabled = yes: light_probe refuses a different build" "$DIR/wsmod.log" "light_probe: the scene's code is not the build this knows, nothing watched"
 expect "enabled = yes: time_of_day refuses a different build" "$DIR/wsmod.log" "time_of_day: the world's clock is not the build this knows, nothing changed"
+expect "enabled = yes: patch_times refuses a different build" "$DIR/wsmod.log" "patch_times: the code that checks the patch files is not the build this knows, nothing changed"
 expect "enabled = yes: asset_names refuses a different build" "$DIR/wsmod.log" "asset_names: the code that opens files is not the build this knows, nothing changed"
 expect "enabled = yes: sky_seams refuses a different build" "$DIR/wsmod.log" "sky_seams: the code that makes textures is not the build this knows, nothing changed"
 expect "enabled = yes: steady_wind refuses a different build" "$DIR/wsmod.log" "steady_wind: the wind's code is not the build this knows, nothing changed"

@@ -51,6 +51,8 @@ host_tests = [
     ['core/settings_update', 'core/test_settings_update.c', files(src / 'core/settings_update.c')],
     ['args_fixer/strip_program_name', 'features/args_fixer/test_strip_program_name.c',
      files(src / 'features/args_fixer/strip_program_name.c')],
+    ['patch_times/patch_times', 'features/patch_times/test_patch_times.c',
+     files(src / 'features/patch_times/patch_times.c')],
     ['custom_server/cmdline_supply', 'features/custom_server/test_cmdline_supply.c',
      files(src / 'features/custom_server/cmdline_supply.c')],
     ['custom_server/options', 'features/custom_server/test_options.c',
