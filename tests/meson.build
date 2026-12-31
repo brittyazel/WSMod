@@ -148,6 +148,8 @@ host_tests = [
            src / 'fixes/asset_names/options.c')],
     ['flat_water/water_patch', 'fixes/flat_water/test_water_patch.c',
      files(src / 'fixes/flat_water/water_patch.c', src / 'utils/shader_rewrite.c')],
+    ['item_icons/item_icons', 'fixes/item_icons/test_item_icons.c',
+     files(src / 'fixes/item_icons/item_icons.c', src / 'fixes/item_icons/right_icons.c')],
     ['steady_wind/wind_damping', 'fixes/steady_wind/test_wind_damping.c',
      files(src / 'fixes/steady_wind/wind_damping.c')],
     ['sky_seams/box_edges', 'fixes/sky_seams/test_box_edges.c',

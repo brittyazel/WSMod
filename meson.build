@@ -193,6 +193,8 @@ fixes_sources = files(
     'src/fixes/asset_names/right_names.c',
     'src/fixes/flat_water/flat_water.c',
     'src/fixes/flat_water/water_patch.c',
+    'src/fixes/item_icons/item_icons.c',
+    'src/fixes/item_icons/right_icons.c',
     'src/fixes/sky_seams/box_edges.c',
     'src/fixes/sky_seams/sky_pictures.c',
     'src/fixes/sky_seams/sky_seams.c',

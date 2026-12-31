@@ -8,6 +8,7 @@
 #include "addon_sizes/addon_sizes.h"
 #include "asset_names/asset_names.h"
 #include "flat_water/flat_water.h"
+#include "item_icons/item_icons.h"
 #include "sky_seams/sky_seams.h"
 #include "steady_wind/steady_wind.h"
 
@@ -18,6 +19,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_flat_water_feature,
         &wsmod_steady_wind_feature,
         &wsmod_addon_sizes_feature,
+        &wsmod_item_icons_feature,
     };
 
 // the group's banner text, which WSMOD_SETTINGS_GROUP writes between two rules

@@ -511,3 +511,9 @@ A fix for a mistake of the game itself. An addon can ask how much memory an addo
 addon managers may use), and the game crashed if that one uses a table as the key of another, as in
 `{[window] = true}`; or it counted too little. This has it count such tables like all others. `Apollo.GetObjectSize`
 crashed the same way when given more than one value, and no longer does. It has no settings.
+
+### `item_icons`
+
+A fix for a mistake of the game itself. Many ordinary helmets have the icon of another one: a gas mask that of a helmet
+with a visor. This gives 19 helmet models, in all their colors, the one of the game's own icons that shows them. Helmets
+that no icon shows keep the one they have, and so does all other gear. What is worn looks as before. It has no settings.
