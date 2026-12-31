@@ -129,20 +129,21 @@ static WSModWeather weather_of(const uint8_t* sky) {
 /// @param sky     The sky; changed.
 /// @param offset  Where the color is.
 /// @param change  How.
-/// @param clouds  How gray the sky is.
+/// @param weather  The weather.
 static void change_color(uint8_t* sky, const size_t offset,
-                         void (*change)(float color[WSMOD_SKY_LIGHT_COLORS], float clouds), const float clouds) {
+                         void (*change)(float color[WSMOD_SKY_LIGHT_COLORS], const WSModWeather* weather),
+                         const WSModWeather* weather) {
     float color[WSMOD_SKY_LIGHT_COLORS];
     memcpy(color, sky + offset, sizeof color);
-    change(color, clouds);
+    change(color, weather);
     memcpy(sky + offset, color, sizeof color);
 }
 
 /// Hides what is behind the clouds, and pales what is in front.
 ///
 /// @param sky     The sky; changed.
-/// @param clouds  How gray it is.
-static void change_things(const uint8_t* sky, const float clouds) {
+/// @param weather  The weather.
+static void change_things(const uint8_t* sky, const WSModWeather* weather) {
     uint64_t count;
     uint8_t* model = wsmod_sky_models(sky, &count);
     for (uint64_t i = 0; i < count; i++, model += WSMOD_SKY_MODEL_BYTES) {
@@ -153,12 +154,12 @@ static void change_things(const uint8_t* sky, const float clouds) {
             continue;
         }
         if (thing->kind == WSMOD_SKY_THING_OTHER || thing->kind == WSMOD_SKY_THING_CANOPY) {
-            change_color(model, WSMOD_SKY_MODEL_COLOR, wsmod_overcast_thing, clouds);
+            change_color(model, WSMOD_SKY_MODEL_COLOR, wsmod_overcast_thing, weather);
             continue;
         }
         float solid;
         memcpy(&solid, model + WSMOD_SKY_MODEL_ALPHA, sizeof solid);
-        solid *= 1.0f - clouds;
+        solid *= 1.0f - weather->clouds;
         memcpy(model + WSMOD_SKY_MODEL_ALPHA, &solid, sizeof solid);
     }
 }
@@ -166,24 +167,24 @@ static void change_things(const uint8_t* sky, const float clouds) {
 /// Changes the light, the colors, and the haze.
 ///
 /// @param sky     The sky; changed.
-/// @param clouds  How gray it is.
-static void change_light(uint8_t* sky, const float clouds) {
+/// @param weather  The weather.
+static void change_light(uint8_t* sky, const WSModWeather* weather) {
     float light[WSMOD_SKY_LIGHT_COLORS][WSMOD_SKY_LIGHT_STRIDE];
     memcpy(light, sky + SKY_LIGHT, sizeof light);
-    wsmod_overcast_light(light, clouds);
+    wsmod_overcast_light(light, weather);
     memcpy(sky + SKY_LIGHT, light, sizeof light);
     for (size_t i = 0; i < sizeof SKY_BACKDROPS / sizeof SKY_BACKDROPS[0]; i++) {
         memcpy(light, sky + SKY_BACKDROPS[i], sizeof light);
-        wsmod_overcast_backdrop(light, clouds);
+        wsmod_overcast_backdrop(light, weather);
         memcpy(sky + SKY_BACKDROPS[i], light, sizeof light);
     }
-    change_color(sky, SKY_SUN, wsmod_overcast_sun, clouds);
-    change_color(sky, SKY_HIGHLIGHT, wsmod_overcast_highlight, clouds);
+    change_color(sky, SKY_SUN, wsmod_overcast_sun, weather);
+    change_color(sky, SKY_HIGHLIGHT, wsmod_overcast_highlight, weather);
     float start;
     float end;
     memcpy(&start, sky + SKY_HAZE_START, sizeof start);
     memcpy(&end, sky + SKY_HAZE_END, sizeof end);
-    wsmod_overcast_haze(&start, &end, clouds);
+    wsmod_overcast_haze(&start, &end, weather);
     memcpy(sky + SKY_HAZE_START, &start, sizeof start);
     memcpy(sky + SKY_HAZE_END, &end, sizeof end);
 }
@@ -206,8 +207,8 @@ static void after_sky(uint8_t* sky) {
     g_frame.outdoors_seen += seen;
     g_frame.rain += weather.rain * outdoors;
     if (weather.clouds > 0.0f) {
-        change_light(sky, weather.clouds);
-        change_things(sky, weather.clouds);
+        change_light(sky, &weather);
+        change_things(sky, &weather);
     }
 }
 

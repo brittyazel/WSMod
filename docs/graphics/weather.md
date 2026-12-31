@@ -40,7 +40,8 @@ mixes them (`sky_weather`). So weather ends at a border as gradually as the sky 
 feature makes of the light (`lighting`, `shadows`, `godrays`, `distance_render`) follows by itself.
 
 - **Gray** (`overcast`): the sun and its highlights are weak, the sky's light is dimmer, paler, and comes from all sides
-  alike, the haze is nearer, and sun, moon, stars, and rings fade. The shares are a first guess.
+  alike, the haze is nearer, and sun, moon, stars, and rings fade. How far goes by the rain: under a drizzle the sky is
+  gray but bright, in a downpour dark and hazy.
 - **Rain**: how hard it is to rain where the camera is, by how much there is of each sky.
 
 Left alone are skies with weather of their own, and those that are the same at any hour, which were made so for their
