@@ -209,6 +209,9 @@ fixes_sources = files(
 # src/gameplay/: the features that make the game nicer to play and use, each in its own folder, built like those in
 # src/features/. Its registry.c is the one place that lists them all.
 gameplay_sources = files(
+    'src/gameplay/autoloot/autoloot.c',
+    'src/gameplay/autoloot/loot_pace.c',
+    'src/gameplay/autoloot/options.c',
     'src/gameplay/map_zoom/map_zoom.c',
     'src/gameplay/map_zoom/zoom_steps.c',
     'src/gameplay/registry.c',

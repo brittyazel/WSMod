@@ -312,6 +312,24 @@ your character walks. The game has one picture for each zone, of 2048 x 2048 pix
 not sharper. On a 4K screen, where the game's map could not be zoomed at all, it can be. Leave `wide_map` on with it:
 without that the closest zooms have the game's black bars on a wide screen. It has no settings.
 
+### `autoloot`
+
+Off by default: set `enabled = yes` to turn it on. Takes the loot around you by itself, half a second after it drops,
+as the game's own key for it does (V, if you have not changed it): items within 30 m, and cash. What you get is up to
+the server, as with the key; loot that needs a roll or is given out by a master is left alone until that is settled.
+Items that bind when they are picked up are taken like any others.
+
+It waits while your bags have fewer empty places than there are items around: the key takes all at once, and a server
+like Bezgelor sends what does not fit by mail. Cash alone needs no place. For loot that cannot be taken it tries again
+less and less often, up to every 30 seconds.
+
+The game's icon for loot does not come up for what is about to be taken. It does when the bags lack room, in a group
+that is left alone, and for what three tries did not get, about 3.5 seconds after it fell; the key works then as ever.
+
+| Setting | Default | |
+|---|---|---|
+| `in_groups` | `no` | `yes`: also in a group or a raid. Loot that is free for all goes to whoever takes it first, so ask the others |
+
 ## Performance
 
 ### `job_workers`

@@ -46,6 +46,7 @@ does in detail and its settings.
 | Feature | What it does |
 |---|---|
 | [`map_zoom`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#map_zoom) | zooms the zone map smoothly with the mouse wheel, toward the mouse |
+| [`autoloot`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#autoloot) | takes the loot around you by itself (off by default) |
 
 ### A higher frame rate
 
