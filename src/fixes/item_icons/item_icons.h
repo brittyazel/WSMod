@@ -4,7 +4,8 @@
 // items without either in ItemDisplaySourceEntry), and for ordinary gear the two often have nothing to do with each
 // other. The game puts both into what it keeps of an item when it first meets it: the look first, and the icon in
 // FUN_140444f60 (build 16042), which every item goes through. This has that function done, then changes the icon if
-// right_icons knows a better one for the look. The look itself is never changed.
+// correct_icons knows the one that shows the look, or else close_match_icons one of the same kind. The look itself is
+// never changed.
 //
 // The game's own data and its files stay as they are; an item is only told the name of another of the game's icons.
 //

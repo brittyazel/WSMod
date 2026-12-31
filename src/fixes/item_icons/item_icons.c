@@ -5,7 +5,8 @@
 
 #include "item_icons.h"
 
-#include "right_icons.h"
+#include "close_match_icons.h"
+#include "correct_icons.h"
 
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
@@ -50,7 +51,7 @@ static FinishItem finish_item_detour;
 static FinishItem* g_real_finish_item;
 static atomic_bool g_said; ///< An icon was changed, and logged.
 
-/// Replacement for FUN_140444f60 (see FinishItem): the game's own, then the right icon.
+/// Replacement for FUN_140444f60 (see FinishItem): the game's own, then a better icon.
 ///
 /// @param items  Passed through.
 /// @param info   What the game keeps of the item.
@@ -61,11 +62,14 @@ static uint64_t finish_item_detour(void* items, ItemInfo* info, const void* row)
     if (info == nullptr) {
         return result;
     }
-    const char16_t* const right = wsmod_item_icons_right(info->display, info->icon);
-    if (right != nullptr) {
-        info->icon = right;
+    const char16_t* better = wsmod_item_icons_correct(info->display, info->icon);
+    if (better == nullptr) {
+        better = wsmod_item_icons_close_match(info->display, info->icon);
+    }
+    if (better != nullptr) {
+        info->icon = better;
         if (!atomic_exchange_explicit(&g_said, true, memory_order_relaxed)) {
-            wsmod_log("item_icons: gave the first item the icon that shows it (look %u)", info->display);
+            wsmod_log("item_icons: gave the first item a better icon (look %u)", info->display);
         }
     }
     return result;
@@ -84,7 +88,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         wsmod_log("item_icons: hooking the code that gives items their icons failed, nothing changed");
         return;
     }
-    wsmod_log("item_icons: gear has the icon that shows it, where the game has one that clearly does");
+    wsmod_log("item_icons: gear has the icon that shows it, or helmets one of the same kind, where the game has one");
 }
 
 const WSModFeature wsmod_item_icons_feature = {

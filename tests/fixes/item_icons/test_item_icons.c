@@ -7,8 +7,9 @@
 #include "../../support/check.h"
 #include "../../support/stand_in_log.h"
 
+#include "fixes/item_icons/close_match_icons.h"
+#include "fixes/item_icons/correct_icons.h"
 #include "fixes/item_icons/item_icons.h"
-#include "fixes/item_icons/right_icons.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
 
@@ -82,48 +83,112 @@ static bool same(const char16_t* name, const char16_t* expected) {
 /// A helmet with another's icon gets its own, whether its name says where the icon is or not.
 static void test_wrong_icon() {
     static const char16_t* const GAS_MASK_ICON = u"IconSprites:Icon_ItemMisc_Gas_Mask";
-    CHECK(same(wsmod_item_icons_right(GAS_MASK, u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_05"), GAS_MASK_ICON));
-    CHECK(same(wsmod_item_icons_right(GAS_MASK, u"Icon_ItemArmorHead_goggles_0002"), GAS_MASK_ICON));
-    CHECK(same(wsmod_item_icons_right(GAS_MASK, u"Icon_ItemArmor_Light_Armor_Shoulders_04"), GAS_MASK_ICON));
-    CHECK(same(wsmod_item_icons_right(GAS_MASK, u"Icon_ItemArmorHead_Medium_Armor_019_Head"), GAS_MASK_ICON));
-    CHECK(same(wsmod_item_icons_right(HOOD, u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_04"),
+    CHECK(same(wsmod_item_icons_correct(GAS_MASK, u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_05"), GAS_MASK_ICON));
+    CHECK(same(wsmod_item_icons_correct(GAS_MASK, u"Icon_ItemArmorHead_goggles_0002"), GAS_MASK_ICON));
+    CHECK(same(wsmod_item_icons_correct(GAS_MASK, u"Icon_ItemArmor_Light_Armor_Shoulders_04"), GAS_MASK_ICON));
+    CHECK(same(wsmod_item_icons_correct(GAS_MASK, u"Icon_ItemArmorHead_Medium_Armor_019_Head"), GAS_MASK_ICON));
+    CHECK(same(wsmod_item_icons_correct(HOOD, u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_04"),
                u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_02"));
-    CHECK(same(wsmod_item_icons_right(8453, u"Icon_ItemArmor_Medium_Armor_Helm_01"),
+    CHECK(same(wsmod_item_icons_correct(8453, u"Icon_ItemArmor_Medium_Armor_Helm_01"),
                u"IconSprites:Icon_ItemArmorHead_Medium_Armor_019_Head")); // the last of four
 }
 
 /// Other armor and weapons get theirs too: the last of five looks, a weapon, and boots that show pants. Those keep any
 /// icon of boots, and only the pants with stripes get stripes.
 static void test_other_gear() {
-    CHECK(same(wsmod_item_icons_right(6974, u"Icon_ItemArmorShoulders_shoulder_0002"),
+    CHECK(same(wsmod_item_icons_correct(6974, u"Icon_ItemArmorShoulders_shoulder_0002"),
                u"IconSprites:Icon_ItemArmor_Medium_Armor_Shoulders_03"));
-    CHECK(same(wsmod_item_icons_right(4559, u"Icon_ItemArmorChest_shirt_0002"),
+    CHECK(same(wsmod_item_icons_correct(4559, u"Icon_ItemArmorChest_shirt_0002"),
                u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_02"));
-    CHECK(same(wsmod_item_icons_right(3227, u"Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001"),
+    CHECK(same(wsmod_item_icons_correct(3227, u"Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001"),
                u"IconSprites:Icon_ItemWeapon_Psyblade_02"));
-    CHECK(same(wsmod_item_icons_right(3609, u"Icon_ItemWeaponClaw_UI_Item_Claws_001"),
+    CHECK(same(wsmod_item_icons_correct(3609, u"Icon_ItemWeaponClaw_UI_Item_Claws_001"),
                u"IconSprites:Icon_ItemWeapon_Claws_04"));
-    CHECK(same(wsmod_item_icons_right(1138, u"Icon_ItemArmor_Medium_Armor_Pants_02"),
+    CHECK(same(wsmod_item_icons_correct(1138, u"Icon_ItemArmor_Medium_Armor_Pants_02"),
                u"IconSprites:Icon_ItemArmorFeet_UI_Item_Focal_Boot_001"));
-    CHECK(same(wsmod_item_icons_right(3860, u"Icon_ItemArmorHands_UI_Item_Reflex_Glove_001"),
+    CHECK(same(wsmod_item_icons_correct(3860, u"Icon_ItemArmorHands_UI_Item_Reflex_Glove_001"),
                u"IconSprites:Icon_ItemArmorLegs_pants_0004"));
-    CHECK(wsmod_item_icons_right(1138, u"Icon_ItemArmor_Medium_Armor_Boots_01") == nullptr);
-    CHECK(wsmod_item_icons_right(1138, u"Icon_ItemArmorFeet_boot_0002") == nullptr);
-    CHECK(same(wsmod_item_icons_right(4184, u"Icon_ItemArmorLegs_pants_0002"),
+    CHECK(wsmod_item_icons_correct(1138, u"Icon_ItemArmor_Medium_Armor_Boots_01") == nullptr);
+    CHECK(wsmod_item_icons_correct(1138, u"Icon_ItemArmorFeet_boot_0002") == nullptr);
+    CHECK(same(wsmod_item_icons_correct(4184, u"Icon_ItemArmorLegs_pants_0002"),
                u"IconSprites:Icon_ItemArmor_Medium_Armor_Pants_03"));
-    CHECK(wsmod_item_icons_right(4178, u"Icon_ItemArmorLegs_pants_0002") == nullptr);
+    CHECK(wsmod_item_icons_correct(4178, u"Icon_ItemArmorLegs_pants_0002") == nullptr);
 }
 
-/// An icon that shows the helmet stays, goggles of any color; so does one made for the item, and that of a helmet that
+/// The colors of a model have one icon, also if it is that of a costume of the same shape, and goggles the one of their
+/// color. The one look of a set that has icons of its own has those. A look that is on two parts of the body has none.
+static void test_colors() {
+    static const uint32_t HEAVY_CHESTS[] = {4436, 4442, 4448, 8492};
+    for (size_t i = 0; i < sizeof HEAVY_CHESTS / sizeof HEAVY_CHESTS[0]; i++) {
+        CHECK(same(wsmod_item_icons_correct(HEAVY_CHESTS[i], u"Icon_ItemArmorChest_shirt_0002"),
+                   u"IconSprites:Icon_ItemArmorChest_Icon_ItemArmor_Outfit_HeavyArmor_Chest"));
+    }
+    CHECK(same(wsmod_item_icons_correct(4023, u"Icon_ItemArmorHead_goggles_0004"),
+               u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"));
+    CHECK(wsmod_item_icons_correct(4023, u"Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head") == nullptr);
+    CHECK(same(wsmod_item_icons_correct(GOGGLES, u"Icon_ItemArmorHead_goggles_0004"),
+               u"IconSprites:Icon_ItemArmorHead_goggles_0002"));
+    CHECK(same(wsmod_item_icons_correct(4242, u"Icon_ItemArmorHead_goggles_0004"),
+               u"IconSprites:Icon_ItemArmorHead_goggles_0003"));
+    CHECK(same(wsmod_item_icons_correct(3914, u"Icon_ItemArmorHead_goggles_0001"),
+               u"IconSprites:Icon_ItemArmor_Light_Armor_Helm_03"));
+    CHECK(same(wsmod_item_icons_correct(8380, u"Icon_ItemArmorHead_goggles_0001"),
+               u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_LightArmor_Head"));
+    CHECK(wsmod_item_icons_correct(4343, u"Icon_ItemArmor_Medium_Armor_Gloves_01") == nullptr);
+}
+
+/// An icon that shows the helmet stays, as do goggles of their color, one made for the item, and that of a helmet that
 /// is not in the list, or of nothing.
 static void test_left_alone() {
-    CHECK(wsmod_item_icons_right(HOOD, u"Icon_ItemArmor_Medium_Armor_Helm_02") == nullptr);
-    CHECK(wsmod_item_icons_right(GOGGLES, u"IconSprites:Icon_ItemArmorHead_goggles_0003") == nullptr);
-    CHECK(wsmod_item_icons_right(GAS_MASK, u"Icon_ItemArmorHead_Costume_Knight_Head") == nullptr);
-    CHECK(wsmod_item_icons_right(NOT_LISTED, u"Icon_ItemArmor_Medium_Armor_Helm_05") == nullptr);
-    CHECK(wsmod_item_icons_right(0, u"Icon_ItemArmor_Medium_Armor_Helm_05") == nullptr);
-    CHECK(wsmod_item_icons_right(GAS_MASK, u"") == nullptr);
-    CHECK(wsmod_item_icons_right(GAS_MASK, nullptr) == nullptr);
+    CHECK(wsmod_item_icons_correct(HOOD, u"Icon_ItemArmor_Medium_Armor_Helm_02") == nullptr);
+    CHECK(wsmod_item_icons_correct(GOGGLES, u"IconSprites:Icon_ItemArmorHead_goggles_0002") == nullptr);
+    CHECK(wsmod_item_icons_correct(GAS_MASK, u"Icon_ItemArmorHead_Costume_Knight_Head") == nullptr);
+    CHECK(wsmod_item_icons_correct(NOT_LISTED, u"Icon_ItemArmor_Medium_Armor_Helm_05") == nullptr);
+    CHECK(wsmod_item_icons_correct(0, u"Icon_ItemArmor_Medium_Armor_Helm_05") == nullptr);
+    CHECK(wsmod_item_icons_correct(GAS_MASK, u"") == nullptr);
+    CHECK(wsmod_item_icons_correct(GAS_MASK, nullptr) == nullptr);
+}
+
+/// Helmets that no icon shows: a hood with a breathing mask, a frame around the face, and a closed helmet.
+enum { MASKED_HOOD = 4041, FACE_FRAME = 682, CLOSED_HELMET = 3958 };
+
+/// A helmet gets an icon of its kind for one of another, and keeps any of its own kind. There is none of the frame's.
+/// Icons made for an item stay, and what is not in the list.
+static void test_close_match() {
+    static const char16_t* const HOOD_ICON = u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_02";
+    CHECK(same(wsmod_item_icons_close_match(MASKED_HOOD, u"Icon_ItemArmorHead_goggles_0004"), HOOD_ICON));
+    CHECK(same(wsmod_item_icons_close_match(MASKED_HOOD, u"Icon_ItemArmor_Medium_Armor_Helm_04"), HOOD_ICON));
+    CHECK(same(wsmod_item_icons_close_match(MASKED_HOOD, u"Icon_ItemArmor_Light_Armor_Helm_01"), HOOD_ICON));
+    CHECK(wsmod_item_icons_close_match(MASKED_HOOD, u"Icon_ItemArmor_Light_Armor_Helm_04") == nullptr);
+    CHECK(same(wsmod_item_icons_close_match(CLOSED_HELMET, u"Icon_ItemArmor_Medium_Armor_Helm_02"),
+               u"IconSprites:Icon_ItemArmor_Light_Armor_Helm_03"));
+    CHECK(wsmod_item_icons_close_match(CLOSED_HELMET, u"Icon_ItemArmor_Heavy_Armor_Helm_04") == nullptr);
+    CHECK(same(wsmod_item_icons_close_match(FACE_FRAME, u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_05"),
+               u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"));
+    CHECK(wsmod_item_icons_close_match(FACE_FRAME, u"Icon_ItemArmorHead_Costume_Knight_Head") == nullptr);
+    CHECK(wsmod_item_icons_close_match(GAS_MASK, u"Icon_ItemArmorHead_goggles_0004") == nullptr);
+    CHECK(wsmod_item_icons_close_match(0, u"Icon_ItemArmorHead_goggles_0004") == nullptr);
+    CHECK(wsmod_item_icons_close_match(MASKED_HOOD, nullptr) == nullptr);
+}
+
+/// No look is in both lists: an icon that shows it would be taken for one that does not.
+static void test_lists_apart() {
+    static const char16_t* const ICONS[] = {u"goggles_0009", u"_Light_Armor_Helm_04", u"_Heavy_Armor_Helm_09"};
+    static constexpr uint32_t PAST_LAST_DISPLAY = 10000;
+    uint32_t correct = 0;
+    uint32_t close = 0;
+    for (uint32_t display = 1; display < PAST_LAST_DISPLAY; display++) {
+        bool is_correct = false;
+        bool is_close = false;
+        for (size_t i = 0; i < sizeof ICONS / sizeof ICONS[0]; i++) {
+            is_correct = is_correct || wsmod_item_icons_correct(display, ICONS[i]) != nullptr;
+            is_close = is_close || wsmod_item_icons_close_match(display, ICONS[i]) != nullptr;
+        }
+        CHECK(!is_correct || !is_close);
+        correct += is_correct;
+        close += is_close;
+    }
+    CHECK(correct > 0 && close > 0);
 }
 
 /// Another build, or a hook that fails, is left alone.
@@ -160,8 +225,14 @@ static void test_hook() {
     CHECK(memcmp(before, info, sizeof before) == 0);
     CHECK(strstr(stand_in_log_last(), "look 4200") != nullptr);
 
+    const uint32_t frame = FACE_FRAME; // only a close match
+    memcpy(info + DISPLAY_AT, &frame, sizeof frame);
+    CHECK(g_detour(&g_items, info, VISOR) == RESULT);
+    memcpy(&icon, info + ICON_AT, sizeof icon);
+    CHECK(same(icon, u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"));
+
     CHECK(g_detour(&g_items, nullptr, VISOR) == RESULT);
-    CHECK(g_calls == 2);
+    CHECK(g_calls == 3);
 }
 
 /// Runs every test.
@@ -170,7 +241,10 @@ static void test_hook() {
 int main() {
     test_wrong_icon();
     test_other_gear();
+    test_colors();
     test_left_alone();
+    test_close_match();
+    test_lists_apart();
     test_nothing_changed();
     g_hooks_work = true;
     wsmod_item_icons_feature.apply(nullptr);
