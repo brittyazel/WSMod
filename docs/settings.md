@@ -529,3 +529,9 @@ boots, 12 of gloves, and 13 of weapons. Another 37 models of helmets, 27 of shou
 chests, 22 of pants, 38 of boots, 21 of gloves, and 23 of weapons that no icon shows get one of the same kind if theirs
 shows something else, like goggles for a hood, a shirt for a breastplate, or a psyblade with fewer blades. All else
 keeps the icon it has. What is worn looks as before. It has no settings.
+
+### `wide_map`
+
+A fix for a mistake of the game itself. Zoomed all the way in, the zone map was cut off at 2048 pixels, with black bars
+beside it on a wider screen, and above and below on one that is also higher. This has it fill the screen. One step
+further out the whole map is 2048 pixels wide, so a wider screen still has bars there. It has no settings.

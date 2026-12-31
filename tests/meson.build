@@ -155,6 +155,7 @@ host_tests = [
            src / 'fixes/item_icons/close_match_icons.c', src / 'fixes/item_icons/icon_name.c')],
     ['steady_wind/wind_damping', 'fixes/steady_wind/test_wind_damping.c',
      files(src / 'fixes/steady_wind/wind_damping.c')],
+    ['wide_map/wide_map', 'fixes/wide_map/test_wide_map.c', files(src / 'fixes/wide_map/wide_map.c')],
     ['sky_seams/box_edges', 'fixes/sky_seams/test_box_edges.c',
      files(src / 'fixes/sky_seams/box_edges.c')],
     ['sky_seams/sky_seams', 'fixes/sky_seams/test_sky_seams.c',

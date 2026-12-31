@@ -11,6 +11,7 @@
 #include "item_icons/item_icons.h"
 #include "sky_seams/sky_seams.h"
 #include "steady_wind/steady_wind.h"
+#include "wide_map/wide_map.h"
 
 // the order they run in, and that of their sections in a new settings.ini
 static const WSModFeature* const FEATURES[] = {
@@ -20,6 +21,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_steady_wind_feature,
         &wsmod_addon_sizes_feature,
         &wsmod_item_icons_feature,
+        &wsmod_wide_map_feature,
     };
 
 // the group's banner text, which WSMOD_SETTINGS_GROUP writes between two rules

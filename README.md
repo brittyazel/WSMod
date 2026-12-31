@@ -68,6 +68,7 @@ All but `job_workers` are still marked experimental. They do the most on DXVK, w
 | [`steady_wind`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#steady_wind) | bends grass in the wind as far at any frame rate |
 | [`addon_sizes`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#addon_sizes) | keeps the game from crashing when an addon asks how much memory addons take |
 | [`item_icons`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#item_icons) | gives helmets, and some other armor and weapons, the icon that shows what is worn, where the game has one |
+| [`wide_map`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#wide_map) | fills screens wider than 2048 pixels with the zone map when it is zoomed all the way in |
 
 ### And also
 
