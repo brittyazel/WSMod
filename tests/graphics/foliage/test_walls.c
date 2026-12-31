@@ -6,8 +6,8 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/foliage/solid_shape.h"
 #include "graphics/foliage/wall_sweep.h"
+#include "platform/game/solid_shape.h"
 
 #include <math.h>
 
@@ -18,6 +18,16 @@ static float next_number() {
     static uint32_t state = 12345;
     state = state * 1664525u + 1013904223u;
     return (float)(state >> 8) / 16777216.0f;
+}
+
+/// Marks the plants that come out of a triangle of a shape.
+///
+/// @param context  The plants (a WSModWallSweep).
+/// @param points   The triangle's corners.
+/// @return True: all are wanted.
+static bool sweep_triangle(void* context, const float points[3][3]) {
+    wsmod_wall_sweep_triangle(context, points);
+    return true;
 }
 
 /// Marks the plants that come out of some triangles.
@@ -174,7 +184,7 @@ static void test_shapes() {
         };
     WSModWallSweep sweep;
     CHECK(wsmod_wall_sweep_init(&sweep, lines, 4));
-    wsmod_solid_shape_sweep(&tree, &sweep);
+    wsmod_solid_shape_triangles(&tree, sweep.least, sweep.most, sweep_triangle, &sweep);
     CHECK(lines[0].comes_out && lines[1].comes_out && !lines[2].comes_out && !lines[3].comes_out);
 
     static const uint8_t FLAGS[4] = {2 | 1, 0, 1, 0}; // only the first is solid
@@ -190,7 +200,7 @@ static void test_shapes() {
     }
     lines[0].comes_out = false;
     lines[1].comes_out = false;
-    wsmod_solid_shape_sweep(&list, &sweep);
+    wsmod_solid_shape_triangles(&list, sweep.least, sweep.most, sweep_triangle, &sweep);
     CHECK(lines[0].comes_out && !lines[1].comes_out); // the wall's lower half is solid
     static const float FLAT[16] = {};
     CHECK(!wsmod_solid_shape_place(&list, FLAT));

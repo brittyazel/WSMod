@@ -1,17 +1,15 @@
-// solid_shape - the solid triangles of a prop, handed to wall_sweep
+// solid_shape - the solid triangles of a prop, one by one
 //
 // The game keeps a prop's solid parts apart from what it draws, as lists of corners and of triangles. A model's are
 // sorted into trees, each for a part of it; those of a building's sections are plain lists in which each triangle has
-// flags. This goes through either, leaves out what is nowhere near the plants, and sweeps the rest. Pure C
+// flags. This goes through either, leaves out what is nowhere near a box, and hands on the rest. Pure C
 // (host-testable).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_FOLIAGE_SOLID_SHAPE_H
-#define WSMOD_FOLIAGE_SOLID_SHAPE_H
-
-#include "wall_sweep.h"
+#ifndef WSMOD_GAME_SOLID_SHAPE_H
+#define WSMOD_GAME_SOLID_SHAPE_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -46,10 +44,22 @@ typedef struct {
 /// @return False if it cannot be turned around.
 [[nodiscard]] bool wsmod_solid_shape_place(WSModSolidShape* shape, const float matrix[16]);
 
-/// Call to mark the plants that come out of a shape.
+/// Takes a triangle.
 ///
-/// @param shape  The shape.
-/// @param sweep  The plants.
-void wsmod_solid_shape_sweep(const WSModSolidShape* shape, const WSModWallSweep* sweep);
+/// @param context  What was passed with it.
+/// @param points   The triangle's corners in the world. Its front is the side from which they run against the clock.
+/// @return False to be given no more.
+typedef bool WSModSolidTriangle(void* context, const float points[3][3]);
+
+/// Call to go through the triangles of a shape that may be in a box. Some that are not are among them.
+///
+/// @param shape     The shape.
+/// @param least     The box's smallest corner, in the world.
+/// @param most      Its largest.
+/// @param triangle  What to call for each.
+/// @param context   Passed to it.
+/// @return False if it wanted no more; true if it was given all of them, in the same order each time.
+bool wsmod_solid_shape_triangles(const WSModSolidShape* shape, const float least[3], const float most[3],
+                                 WSModSolidTriangle* triangle, void* context);
 
 #endif

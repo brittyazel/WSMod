@@ -108,6 +108,8 @@ platform_sources = files(
     'src/platform/game/sky_models.c',
     'src/platform/game/sky_set.c',
     'src/platform/game/sky_things.c',
+    'src/platform/game/solid_shape.c',
+    'src/platform/game/solid_things.c',
     'src/platform/game/world.c'
 )
 
@@ -238,8 +240,6 @@ graphics_sources = files(
     'src/graphics/foliage/options.c',
     'src/graphics/foliage/plant_outline.c',
     'src/graphics/foliage/placed_plants.c',
-    'src/graphics/foliage/solid_shape.c',
-    'src/graphics/foliage/solid_things.c',
     'src/graphics/foliage/square_job.c',
     'src/graphics/foliage/square_limits.c',
     'src/graphics/foliage/square_log.c',

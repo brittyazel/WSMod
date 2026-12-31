@@ -8,12 +8,12 @@
 #include "grass_lean.h"
 #include "plant_layout.h"
 #include "plant_outline.h"
-#include "solid_shape.h"
-#include "solid_things.h"
 #include "wall_sweep.h"
 
 #include "../../platform/clock.h"
 #include "../../platform/game/model_layout.h"
+#include "../../platform/game/solid_shape.h"
+#include "../../platform/game/solid_things.h"
 #include "../../platform/log.h"
 #include "../../utils/fields.h"
 #include "../../utils/interval.h"
@@ -28,6 +28,9 @@
 /// A plant's own copy of its model's points (plant_layout.h has the rest).
 static constexpr size_t PLANT_POINTS = 0x138;
 static constexpr size_t POINT_SIZE = 0x4c;
+
+/// Whether a square is to have plants.
+static constexpr size_t SQUARE_WANTED = 0x310;
 
 /// The scale of a plant that is left out: 0 would leave its normals without a length.
 static constexpr float LEFT_OUT_SCALE = 0.0001f;
@@ -70,7 +73,7 @@ void wsmod_wall_guard_stopped(const uint8_t* square) {
 
 /// Without anything solid there is no entry.
 void wsmod_wall_guard_starting(const uint8_t* square) {
-    if (!g_known) {
+    if (!g_known || wsmod_number_at(square, SQUARE_WANTED) == 0) {
         return;
     }
     WSModSolidThings things = {};
@@ -204,6 +207,16 @@ static size_t leave_out(uint8_t* placed, const WSModPlantLine* lines, const uint
     return left_out;
 }
 
+/// Marks the plants that come out of a triangle.
+///
+/// @param context  The plants (a WSModWallSweep).
+/// @param points   The triangle's corners.
+/// @return True: all are wanted.
+static bool sweep_triangle(void* context, const float points[3][3]) {
+    wsmod_wall_sweep_triangle(context, points);
+    return true;
+}
+
 /// Sweeps the square's solid things over its plants. Without memory the plants stay.
 void wsmod_wall_guard_placed(uint8_t* result) {
     const uint64_t count = *(const uint64_t*)(result + WSMOD_RESULT_PLACED_COUNT);
@@ -219,7 +232,7 @@ void wsmod_wall_guard_placed(uint8_t* result) {
     WSModWallSweep sweep;
     if (line_count > 0 && wsmod_wall_sweep_init(&sweep, lines, line_count)) {
         for (size_t i = 0; i < walls->things.shape_count; i++) {
-            wsmod_solid_shape_sweep(&walls->things.shapes[i], &sweep);
+            (void)wsmod_solid_shape_triangles(&walls->things.shapes[i], sweep.least, sweep.most, sweep_triangle, &sweep);
         }
         wsmod_wall_sweep_free(&sweep);
         atomic_fetch_add(&g_left_out, leave_out(placed, lines, owners, line_count));
@@ -234,6 +247,9 @@ void wsmod_wall_guard_placed(uint8_t* result) {
 /// Without the solid things' code nothing is ever noted.
 void wsmod_wall_guard_start() {
     g_known = wsmod_solid_things_start();
+    if (!g_known) {
+        wsmod_log("foliage: plants may come out of walls");
+    }
 }
 
 /// Logs the first plants here, as the workers should not wait for the log.

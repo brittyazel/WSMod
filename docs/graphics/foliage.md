@@ -123,7 +123,7 @@ Riding fast through one zone, 2026-12-26, at a density of 300:
 | `placed_plants` | changes the records of the placed plants |
 | `turned_plants`, `grass_lean`, `place_number` | how far a plant is turned, or tipped up |
 | `wall_guard` | leaves out what comes out of a wall |
-| `solid_things`, `solid_shape`, `plant_outline`, `wall_sweep` | the walls, the plants' lines, and where they meet |
+| `plant_outline`, `wall_sweep`, and `platform/game`'s `solid_things` and `solid_shape` | the walls, the plants' lines, and where they meet |
 | `plant_layout` | where the job keeps what |
 | `square_log`, `density_tune` | the two debugging keys |
 | `options` | the settings |

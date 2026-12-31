@@ -12,11 +12,17 @@
 /// The most nodes that can wait to be looked at: a tree is far less deep.
 static constexpr size_t MOST_WAITING = 256;
 
-/// The box around the plants, in a shape's own coordinates.
+/// The box, in a shape's own coordinates.
 typedef struct {
     float least[3];
     float most[3];
 } ShapeBox;
+
+/// Who takes the triangles.
+typedef struct {
+    WSModSolidTriangle* triangle;
+    void* context;
+} Taker;
 
 /// Turns a matrix around.
 ///
@@ -64,13 +70,14 @@ bool wsmod_solid_shape_place(WSModSolidShape* shape, const float matrix[16]) {
     return true;
 }
 
-/// Works out the box around the plants' box in a shape's coordinates.
+/// Works out the box around a box of the world in a shape's coordinates.
 ///
 /// @param shape  The shape.
-/// @param sweep  The plants.
+/// @param least  The box's smallest corner.
+/// @param most   Its largest.
 /// @param box    Receives it.
 /// @return False if the shape is flattened, so that it has none.
-static bool box_in_shape(const WSModSolidShape* shape, const WSModWallSweep* sweep, ShapeBox* box) {
+static bool box_in_shape(const WSModSolidShape* shape, const float least[3], const float most[3], ShapeBox* box) {
     float columns[3][3];
     if (!turn_around(shape->axes, columns)) {
         return false;
@@ -80,8 +87,8 @@ static bool box_in_shape(const WSModSolidShape* shape, const WSModWallSweep* swe
         float half = 0.0f;
         for (size_t axis = 0; axis < 3; axis++) {
             const float part = columns[i][axis];
-            middle += part * ((sweep->least[axis] + sweep->most[axis]) / 2.0f - shape->position[axis]);
-            half += fabsf(part) * (sweep->most[axis] - sweep->least[axis]) / 2.0f;
+            middle += part * ((least[axis] + most[axis]) / 2.0f - shape->position[axis]);
+            half += fabsf(part) * (most[axis] - least[axis]) / 2.0f;
         }
         box->least[i] = middle - half;
         box->most[i] = middle + half;
@@ -89,14 +96,15 @@ static bool box_in_shape(const WSModSolidShape* shape, const WSModWallSweep* swe
     return true;
 }
 
-/// Sweeps one triangle if it may be near the plants.
+/// Hands on one triangle if it may be in the box.
 ///
 /// @param shape    The shape.
 /// @param numbers  The triangle's corners.
-/// @param box      The box around the plants in the shape's coordinates.
-/// @param sweep    The plants.
-static void sweep_triangle(const WSModSolidShape* shape, const uint32_t numbers[3], const ShapeBox* box,
-                           const WSModWallSweep* sweep) {
+/// @param box      The box in the shape's coordinates.
+/// @param taker    Who takes it.
+/// @return False if they want no more.
+static bool take_triangle(const WSModSolidShape* shape, const uint32_t numbers[3], const ShapeBox* box,
+                          const Taker* taker) {
     const float* corners[3];
     for (size_t i = 0; i < 3; i++) {
         corners[i] = shape->corners + (size_t)numbers[i] * 3;
@@ -110,7 +118,7 @@ static void sweep_triangle(const WSModSolidShape* shape, const uint32_t numbers[
         const bool all_below = first < least && second < least && third < least;
         const bool all_above = first > most && second > most && third > most;
         if (all_below || all_above) {
-            return;
+            return true;
         }
     }
     float points[3][3];
@@ -120,15 +128,16 @@ static void sweep_triangle(const WSModSolidShape* shape, const uint32_t numbers[
                 corners[i][2] * shape->axes[2][axis] + shape->position[axis];
         }
     }
-    wsmod_wall_sweep_triangle(sweep, points);
+    return taker->triangle(taker->context, points);
 }
 
-/// Sweeps a tree. Its splits are not looked at: the box leaves out nearly as much.
+/// Goes through a tree. Its splits are not looked at: the box leaves out nearly as much.
 ///
 /// @param shape  The shape.
-/// @param box    The box around the plants in the shape's coordinates.
-/// @param sweep  The plants.
-static void sweep_tree(const WSModSolidShape* shape, const ShapeBox* box, const WSModWallSweep* sweep) {
+/// @param box    The box in the shape's coordinates.
+/// @param taker  Who takes its triangles.
+/// @return False if they want no more.
+static bool take_tree(const WSModSolidShape* shape, const ShapeBox* box, const Taker* taker) {
     uint32_t waiting[MOST_WAITING];
     size_t count = 0;
     waiting[count] = shape->root;
@@ -137,7 +146,9 @@ static void sweep_tree(const WSModSolidShape* shape, const ShapeBox* box, const 
         count--;
         const WSModSolidNode* node = &shape->nodes[waiting[count]];
         for (uint32_t i = 0; i + 3 <= node->index_count; i += 3) {
-            sweep_triangle(shape, shape->indices + node->first_index + i, box, sweep);
+            if (!take_triangle(shape, shape->indices + node->first_index + i, box, taker)) {
+                return false;
+            }
         }
         for (size_t i = 0; i < 2; i++) {
             if (node->children[i] != 0 && count < MOST_WAITING) {
@@ -146,21 +157,25 @@ static void sweep_tree(const WSModSolidShape* shape, const ShapeBox* box, const 
             }
         }
     }
+    return true;
 }
 
 /// Goes through the tree, or through the list's solid triangles.
-void wsmod_solid_shape_sweep(const WSModSolidShape* shape, const WSModWallSweep* sweep) {
+bool wsmod_solid_shape_triangles(const WSModSolidShape* shape, const float least[3], const float most[3],
+                                 WSModSolidTriangle* triangle, void* context) {
     ShapeBox box;
-    if (!box_in_shape(shape, sweep, &box)) {
-        return;
+    if (!box_in_shape(shape, least, most, &box)) {
+        return true;
     }
+    const Taker taker = {.triangle = triangle, .context = context};
     if (shape->nodes != nullptr) {
-        sweep_tree(shape, &box, sweep);
-        return;
+        return take_tree(shape, &box, &taker);
     }
     for (uint32_t i = 0; i < shape->triangle_count; i++) {
-        if ((shape->flags[(size_t)i * 2] & WSMOD_SOLID_TRIANGLE) != 0) {
-            sweep_triangle(shape, shape->indices + (size_t)i * 3, &box, sweep);
+        const bool is_solid = (shape->flags[(size_t)i * 2] & WSMOD_SOLID_TRIANGLE) != 0;
+        if (is_solid && !take_triangle(shape, shape->indices + (size_t)i * 3, &box, &taker)) {
+            return false;
         }
     }
+    return true;
 }

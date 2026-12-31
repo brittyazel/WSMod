@@ -5,10 +5,10 @@
 
 #include "solid_things.h"
 
-#include "../../platform/game/image.h"
-#include "../../platform/game/model_layout.h"
-#include "../../platform/game/square_layout.h"
-#include "../../platform/log.h"
+#include "image.h"
+#include "model_layout.h"
+#include "square_layout.h"
+#include "../log.h"
 #include "../../utils/fields.h"
 
 #include <stdlib.h>
@@ -33,10 +33,9 @@ static constexpr size_t CONTENT_BUILDING = 8;
 static constexpr size_t MODEL_TEST = 166;
 static constexpr size_t BUILDING_TEST = 55;
 
-/// A square: flags (0x10: its props are listed), and whether it is to have plants.
+/// A square's flags (0x10: its props are listed).
 static constexpr size_t SQUARE_FLAGS = 0x24;
 static constexpr uint32_t FLAG_PROPS_LISTED = 0x10;
-static constexpr size_t SQUARE_WANTED = 0x310;
 
 /// A prop: its content (a model or a building), and whether it is loaded.
 static constexpr size_t PROP_CONTENT = 0x30;
@@ -275,7 +274,7 @@ bool wsmod_solid_things_start() {
     if (!wsmod_game_image_matches_pattern(PROP_TEST_RVA, PROP_TEST_START) ||
         !wsmod_game_image_matches_pattern(MODEL_TEST_RVA, MODEL_TEST_START) ||
         !wsmod_game_image_matches_pattern(BUILDING_TEST_RVA, BUILDING_TEST_START)) {
-        wsmod_log("foliage: the code of solid things is not the build this knows: plants may come out of walls");
+        wsmod_log("solid_things: the code of solid things is not the build this knows");
         return false;
     }
     g_prop_test = wsmod_game_image_rva_to_ptr(PROP_TEST_RVA, 1);
@@ -287,8 +286,7 @@ bool wsmod_solid_things_start() {
 /// Goes through the square's own list of props. Without memory for all of them, those that fit are noted.
 void wsmod_solid_things_note(const uint8_t* square, WSModSolidThings* things) {
     const uint8_t* lists = wsmod_pointer_at(square + WSMOD_SQUARE_LISTS);
-    if (wsmod_number_at(square, SQUARE_WANTED) == 0 || lists == nullptr ||
-        (wsmod_number_at(square, SQUARE_FLAGS) & FLAG_PROPS_LISTED) == 0) {
+    if (lists == nullptr || (wsmod_number_at(square, SQUARE_FLAGS) & FLAG_PROPS_LISTED) == 0) {
         return;
     }
     for (const uint8_t* node = wsmod_pointer_at(lists + WSMOD_LISTS_PROPS); node != nullptr;

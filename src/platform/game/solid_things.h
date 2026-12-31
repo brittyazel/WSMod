@@ -6,8 +6,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_FOLIAGE_SOLID_THINGS_H
-#define WSMOD_FOLIAGE_SOLID_THINGS_H
+#ifndef WSMOD_GAME_SOLID_THINGS_H
+#define WSMOD_GAME_SOLID_THINGS_H
 
 #include "solid_shape.h"
 
@@ -24,7 +24,7 @@ typedef struct {
     size_t held_room;
 } WSModSolidThings;
 
-/// Call once at start-up: checks the game's code.
+/// Call from a feature's apply: checks the game's code.
 ///
 /// @return False if it is not the build this knows (logged): the functions below must then not be called.
 [[nodiscard]] bool wsmod_solid_things_start();
