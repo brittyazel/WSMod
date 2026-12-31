@@ -39,7 +39,8 @@ A thread that has to share its core with another takes less, and does not hold t
 
 **Where the driver does not record command lists** (AMD's own on Windows), playing one back costs the main thread what
 recording it did. There the main thread records nothing: it plays each ordered piece back as soon as another thread
-has recorded it. `wsmod\parallel_draws_other_playback` makes it go the other way while it is there, to compare, and to
+has recorded it. (Not in a small pass, which has too few pieces for that: there it records its share, then plays all
+of them back.) `wsmod\parallel_draws_other_playback` makes it go the other way while it is there, to compare, and to
 try that path where the driver does record them (DXVK).
 
 ## Which draws are recorded

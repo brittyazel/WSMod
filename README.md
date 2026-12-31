@@ -151,8 +151,7 @@ The other settings, and what happens to arguments you give the game yourself: [d
 Played with on Windows 11 (on Windows' own Direct3D 11 and on DXVK) and under Wine/Bottles with DXVK, mostly on AMD
 graphics cards. A player has run the performance features on an NVIDIA card's own Direct3D 11 on Windows; not yet on
 an Intel card. `lighting`, `distance_render`, `lod`, `godrays`, and `skybox`, on by default since 0.4.0, have been seen
-on AMD cards only, and on Windows only in a short test. Mod hooks have been tested only against a stand-in program, not
-in the game.
+on AMD cards only. Mod hooks have been tested only against a stand-in program, not in the game.
 
 [Bug reports and ideas](https://github.com/brittyazel/WSMod/issues/new/choose) are welcome. A bug report needs the latest
 release, your `settings.ini`, and your `wsmod.log`, but not one made with `packet_log` or `event_tracer` on, which can
