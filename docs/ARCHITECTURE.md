@@ -15,6 +15,7 @@ WildStar64.exe starts
     2. run each feature, in order  (startup.c, over the list in features/registry.c:
                                     args_fixer, custom_server, patch_times, stack_dump, event_tracer, sender_tracer, packet_log, message_injector, frame_probe, light_probe, time_of_day;
                                     then the list in fixes/registry.c: asset_names, sky_seams, flat_water, steady_wind, addon_sizes, item_icons, wide_map;
+                                    then the list in gameplay/registry.c: map_zoom;
                                     then the list in performance/registry.c: job_workers, parallel_draws, pose_cull, occlusion_cull, job_signals, texture_jobs, script_checks, bone_matrices, sky_reflections;
                                     then the list in graphics/registry.c: godrays, skybox, ssao, shadows, terrain_detail, foliage, lighting, distance_render, lod, cmaa2), skipping any with enabled = no
     2b. show the game its command line (core/command_line.c: runs the steps the features added, once)
@@ -49,15 +50,17 @@ Four layers, each allowed to use only those above it in this list:
 - `src/fixes/<name>/`: the same, for the features that mend a mistake of the game itself (`asset_names`, `sky_seams`, `flat_water`, `steady_wind`, `addon_sizes`, `item_icons`, `wide_map`): the original
   client does something wrong on any server, for any player. What makes today's servers work is in `src/features/`.
   `src/fixes/registry.c` lists them.
+- `src/gameplay/<name>/`: the same, for the features that make the game nicer to play and use, where it does what it was
+  meant to (`map_zoom`). `src/gameplay/registry.c` lists them.
 - `src/performance/<name>/`: the same, for the features that make the game run faster (`job_workers`,
   `parallel_draws`, `pose_cull`, `occlusion_cull`, `job_signals`, `texture_jobs`, `script_checks`, `bone_matrices`, `sky_reflections`). Same rules as
-  `src/features/`, and a performance feature includes no feature from any of the four folders.
+  `src/features/`, and a performance feature includes no feature from any of the five folders.
   `src/performance/registry.c` lists them.
 - `src/graphics/<name>/`: the same, for the features that change how the game renders (`ssao`, `shadows`,
   `terrain_detail`, `foliage`, `lighting`, `distance_render`, `lod`, `godrays`, `skybox`, `cmaa2`). Same rules as `src/features/`, and a graphics feature includes no feature from any of the
-  four folders. `src/graphics/registry.c` lists them.
+  five folders. `src/graphics/registry.c` lists them.
 - `src/startup.c`: the startup order (features, then mods) and the entry-point hook. It is
-  orchestration, so it is the one file allowed to use both core and features (all four registries). The proxy (`src/proxy/`) calls only
+  orchestration, so it is the one file allowed to use both core and features (all five registries). The proxy (`src/proxy/`) calls only
   `wsmod_startup_install()` and knows neither.
 
 `scripts/check_layering.sh` (run by `meson test --suite host`) enforces these include rules.
@@ -165,9 +168,9 @@ command line).
 | `mod_loader` | find and load mod DLLs, build the `WSModApi` table | no |
 | `mod_names` | the DLL names in `wsmod\mods` the mod loader never loads (Direct3D's: `d3d8`, `d3d9`, `d3d10core`, `d3d11`, `dxgi`), as DXVK's may be there | yes |
 
-**Startup** (`src/startup.c`): orchestration only. It hooks the game's entry point; when that runs it loads the settings, then calls, in order, every feature in `features/registry.c`, then every one in `fixes/registry.c`, then every one in `performance/registry.c`, then every one in `graphics/registry.c` that is not switched off (the graphics features run last, so `frame_probe`'s D3D11 listener comes before theirs), then `wsmod_command_line_commit` (which runs the command-line steps the features added), then `wsmod_mod_loader_load_all`, then the game. It does no work itself. Acts only inside `WSMOD_TARGET_EXE`. Not host-tested.
+**Startup** (`src/startup.c`): orchestration only. It hooks the game's entry point; when that runs it loads the settings, then calls, in order, every feature in `features/registry.c`, then every one in `fixes/registry.c`, then every one in `gameplay/registry.c`, then every one in `performance/registry.c`, then every one in `graphics/registry.c` that is not switched off (the graphics features run last, so `frame_probe`'s D3D11 listener comes before theirs), then `wsmod_command_line_commit` (which runs the command-line steps the features added), then `wsmod_mod_loader_load_all`, then the game. It does no work itself. Acts only inside `WSMOD_TARGET_EXE`. Not host-tested.
 
-**Features** (`src/features/`), the **fixes** (`src/fixes/`: `asset_names`, `sky_seams`, `flat_water`, `steady_wind`, `addon_sizes`, `item_icons`, `wide_map`), the **performance features** (`src/performance/`: `job_workers`, `parallel_draws`, `pose_cull`, `occlusion_cull`, `job_signals`, `texture_jobs`, `script_checks`, `bone_matrices`, `sky_reflections`), and **graphics features** (`src/graphics/`, from `ssao` down)
+**Features** (`src/features/`), the **fixes** (`src/fixes/`: `asset_names`, `sky_seams`, `flat_water`, `steady_wind`, `addon_sizes`, `item_icons`, `wide_map`), the **gameplay features** (`src/gameplay/`: `map_zoom`), the **performance features** (`src/performance/`: `job_workers`, `parallel_draws`, `pose_cull`, `occlusion_cull`, `job_signals`, `texture_jobs`, `script_checks`, `bone_matrices`, `sky_reflections`), and **graphics features** (`src/graphics/`, from `ssao` down)
 
 | Feature | Job | Host-tested |
 |---|---|---|
@@ -201,6 +204,7 @@ command line).
 | `addon_sizes` | on by default, in `src/fixes/`. Hooks `FUN_1401342e0` (its start and its loop checked; main thread), which works out the memory of a Lua value for `Apollo.GetAddonInfo` and `Apollo.GetObjectSize` and calls itself for what is in a table. Having pushed a nil it calls `lua_next` with the index -2, whatever index it was given, so for a table that is not on top of the stack (a key, or a first argument with others after it) it goes through the value above it: a crash at RVA `0x5ba85` or `0x5baa7` unless that is a table too. The hook puts a copy of such a table on top and has it measured there, with the room for it from the game's `lua_checkstack` (`0x58190`) | every type of value beside a key, keys in keys, tables met twice, several arguments, a full stack |
 | `item_icons` | on by default, in `src/fixes/`. Hooks `FUN_140444f60` (its start, and where it writes the icon, checked), which gives every item its icon once its look (`+0x184`, a row of ItemDisplay) is known, from Item2 or ItemDisplaySourceEntry. Afterwards the name of the icon (`+0x1e8`) is changed, if it is one of those for ordinary gear: to the one that shows the look (`correct_icons`), or, without one, to one of the same kind if it shows another kind (`close_match_icons`: a table of what each ordinary icon shows, compared within one part of the body only) | both lists, that they do not undo each other, icons left alone, and that only the icon of an item is changed |
 | `wide_map` | on by default, in `src/fixes/`. Hooks `FUN_14052b440` (its start, and where it takes the map's size, checked; main thread), which says where in its window (`+0x2cc`) the zone map goes, for the drawing, the markers, the mouse, and scrolling alike. It centers a map smaller than the window, by a size of at most 2048 pixels, also in the closest zoom (`+0x4f0` = 1), where the map is drawn twice as large. The hook doubles the size there | windows wider, larger, and smaller than the map, the other zooms, no map |
+| `map_zoom` | on by default, in `src/gameplay/`. Any zoom for the zone map, by hooks on the two functions all of its sizes come from (bytes checked, as one; main thread): `FUN_14052b130`, how much land a pixel shows, and `FUN_14052b810`, the map's rectangle in its picture. Its drawing hands the renderer (`FUN_140286880`) a part of the picture, which is divided by the same factor, and the two functions that set its shaders up (`FUN_14052db00`, `FUN_14052de20`) get the game's own sizes. A turn of the wheel (`FUN_14052e4a0`) sets where the zoom goes, and the window's work of each frame (`FUN_14052a8c0`) moves it there, scrolling (`+0x4e0`) so that the place under the mouse stays. The level (`+0x4f0`: 1 closest, 2 panning, 3 whole zone) follows at the game's own sizes, set through the game's own handler, which tells the interface; `SetDisplayMode` (`FUN_140530dd0`) keeps the middle, and `CanZoomZone` (`FUN_140530160`) always says yes, for by the game's sizes the interface locks the zoom on a 4K screen. In the closest level the place in the window is right only with `wide_map` | the steps, the glide, and the zoom of the whole zone, `zoom_steps`; the rest on a stand-in map: what stays under the mouse, the levels, the ends, the picture's part, the buttons |
 | `terrain_detail` | on by default. Fine grain on the ground up close: listens to `d3d11/hooks`. When the game makes a pixel shader with LandPS's inputs and outputs, `land_patch` writes a copy of its bytecode with finer reads of each layer added; the copy is kept on the game's shader (`d3d11/marks`) and used for its draws, also those `parallel_draws` records. `wsmod\terrain_detail_off` has the game's shaders draw again. How it works: [terrain-detail.md](graphics/terrain-detail.md) | the debugging key, `options`; the bytecode patch, `land_patch` |
 | `foliage` | on by default. More grass and small plants (the game's "clutter"), which the job `FUN_140381970` grows on each 32 m square of ground. Changes four numbers in the job's code, for the density and for the size at which it stops, and hooks its start (`FUN_140381300`), the step between placing the plants and writing their points (`FUN_140389e30`), and its end (`FUN_140383760`). Hooks `FUN_140355bf0`, which works out each frame which squares have plants: when `wsmod\foliage_off` or the density changed, it empties the scene's area, as the game does when its density setting changes, writes the numbers while no job runs, and the game grows every square again. How it works: [foliage.md](graphics/foliage.md) | its settings, `options`; the roads and caps, `kept_lists`; how far a plant is turned or tipped up, `turned_plants`, `place_number`, and `grass_lean`; which plants come out of a wall, `plant_outline`, `solid_shape`, and `wall_sweep` |
 | `lighting` | on by default. The lights shared out anew, and light kept above white. How it works: [lighting.md](graphics/lighting.md). `game_lights` hooks five functions of the renderer's (`FUN_140366730` lights a scene, `FUN_14025e8c0` writes a scene's sun and sky into a draw's constants, `FUN_1402605a0` draws a lamp, `FUN_140390390` draws it for one area, and `FUN_140262160` lays the haze over the sky) and hands them changed copies of the game's blocks, worked out by `light_balance` (host-tested). `world_skies` watches the skies being worked out (`game/sky_set`) for how much of a day it is, and changes the glow in rooms and the suns (`sky_suns`). `light_targets` hooks the create-target method (`FUN_14027b1d0`) and has the three light targets that `FUN_140254810` makes be 16-bit float. It listens to `d3d11/hooks` to draw the last color pass, the bloom's first step, and the sky with shaders of ours (`game_passes`), whose settings are in constant slot 12, which none of the game's pixel shaders use. The light it makes is said to `game/outdoor_light`. Off switches: `wsmod\lighting_off`, and `wsmod\lighting_room_glow_off` for the glow in rooms alone | the look, one table in `options` (host-tested); reading other values while the game runs, `tune_file` |
@@ -212,13 +216,13 @@ command line).
 ### Settings
 
 Settings live in two files with a `[section]` per feature named after it. `wsmod/settings.ini` holds what a player
-may change, in four groups that each start with a banner: SERVER, GRAPHICS, PERFORMANCE, and FIXES.
+may change, in five groups that each start with a banner: SERVER, GRAPHICS, GAMEPLAY, PERFORMANCE, and FIXES.
 `wsmod/diagnostics.ini` holds what only finding out how the game works or debugging needs: the DIAGNOSTICS group
 (the diagnostic features' whole sections), then, under a DEBUGGING banner, a section for each other feature with
 `debug_*` keys holding only those (its `diagnostics_settings` text). Each registry hands `startup.c` its groups
 (`features/registry.c` the server and diagnostics groups, `performance/registry.c` the performance one,
-`graphics/registry.c` the graphics one, `fixes/registry.c` the fixes one), and `startup.c` passes these in the order
-SERVER, GRAPHICS, PERFORMANCE, FIXES, and the diagnostics
+`graphics/registry.c` the graphics one, `fixes/registry.c` the fixes one, `gameplay/registry.c` the gameplay one), and `startup.c` passes these in the order
+SERVER, GRAPHICS, GAMEPLAY, PERFORMANCE, FIXES, and the diagnostics
 group to `wsmod_settings_load`. The core owns the files: `core/settings` creates each on first start from the
 features' texts, parses them with `utils/ini`, and hands each feature its own section (`WSModIniSection`) when it
 runs, looked up in diagnostics.ini first (`WSModIniSection.first`), then in settings.ini, so a key may be in either.
@@ -252,7 +256,7 @@ server, every graphics feature, and every performance feature, the experimental 
 ### Adding a feature
 
 A feature that changes how the game renders goes in `src/graphics/`, one that mends the game's own mistake in
-`src/fixes/`, and one that is only for a higher frame rate in
+`src/fixes/`, one that makes it nicer to use in `src/gameplay/`, and one that is only for a higher frame rate in
 `src/performance/`, instead of `src/features/`; read that folder for the other in each step below.
 
 1. Make `src/features/<name>/<name>.c` and `.h`. Define one `const WSModFeature wsmod_<name>_feature` with the

@@ -3,8 +3,8 @@
 What every feature does, and its settings. For playing nothing here has to be changed.
 
 `Client64/wsmod/settings.ini` configures every feature you play with. Each feature has a `[section]` named after it, and
-every section starts with `enabled = yes` or `enabled = no` to switch it on or off. The sections come in four groups,
-each under a banner: server, graphics, performance, and fixes. The game reads the file only when it starts.
+every section starts with `enabled = yes` or `enabled = no` to switch it on or off. The sections come in five groups,
+each under a banner: server, graphics, gameplay, performance, and fixes. The game reads the file only when it starts.
 
 What is only for finding out how the game works or for debugging, the diagnostic features and every feature's `debug_*`
 keys, is in `diagnostics.ini` next to it, made the same way the first time the game starts; nothing there is needed to
@@ -298,6 +298,19 @@ Whitevale, Malgrave, Wilderrun, and a part of Ellevar.
 An empty file `wsmod\skybox_off` in the game folder brings the game's own sky back while it is there.
 
 How it works: [skybox.md](graphics/skybox.md).
+
+## Gameplay
+
+### `map_zoom`
+
+The mouse wheel zooms the zone map in small steps, each a quarter larger than the last, and glides from one to the next.
+What is under the mouse stays there. It goes from the whole zone to three times the size of the map's picture; the
+game's closest was twice. One turn past the whole zone is the continent, as before. The buttons + and - still go from
+one of the game's own sizes to the next, and keep the middle of the map in place. Which markers are shown changes at the
+game's own sizes, too. After zooming with the wheel, as after moving the map with the mouse, it stays where it is when
+your character walks. The game has one picture for each zone, of 2048 x 2048 pixels, so the closest zooms are larger but
+not sharper. On a 4K screen, where the game's map could not be zoomed at all, it can be. Leave `wide_map` on with it:
+without that the closest zooms have the game's black bars on a wide screen. It has no settings.
 
 ## Performance
 

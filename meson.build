@@ -206,6 +206,14 @@ fixes_sources = files(
     'src/fixes/wide_map/wide_map.c',
 )
 
+# src/gameplay/: the features that make the game nicer to play and use, each in its own folder, built like those in
+# src/features/. Its registry.c is the one place that lists them all.
+gameplay_sources = files(
+    'src/gameplay/map_zoom/map_zoom.c',
+    'src/gameplay/map_zoom/zoom_steps.c',
+    'src/gameplay/registry.c',
+)
+
 # src/graphics/: the features that change how the game renders, each in its own folder, built like those in
 # src/features/. Its registry.c is the one place that lists them all.
 graphics_sources = files(
@@ -433,8 +441,8 @@ loader_args = [
     '-Wl,--strip-debug' # MinGW's libraries bring debug info of their own (300 KB of it on Ubuntu); the symbols stay
 ]
 shared_library(
-    'version', utils_sources, platform_sources, core_sources, feature_sources, fixes_sources, performance_sources,
-    graphics_sources,
+    'version', utils_sources, platform_sources, core_sources, feature_sources, fixes_sources, gameplay_sources,
+    performance_sources, graphics_sources,
     startup_sources, proxy_sources,
     name_prefix : '',
     include_directories : minhook_inc,

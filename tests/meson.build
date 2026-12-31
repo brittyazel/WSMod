@@ -156,6 +156,10 @@ host_tests = [
     ['steady_wind/wind_damping', 'fixes/steady_wind/test_wind_damping.c',
      files(src / 'fixes/steady_wind/wind_damping.c')],
     ['wide_map/wide_map', 'fixes/wide_map/test_wide_map.c', files(src / 'fixes/wide_map/wide_map.c')],
+    ['map_zoom/zoom_steps', 'gameplay/map_zoom/test_zoom_steps.c',
+     files(src / 'gameplay/map_zoom/zoom_steps.c')],
+    ['map_zoom/map_zoom', 'gameplay/map_zoom/test_map_zoom.c',
+     files(src / 'gameplay/map_zoom/map_zoom.c', src / 'gameplay/map_zoom/zoom_steps.c')],
     ['sky_seams/box_edges', 'fixes/sky_seams/test_box_edges.c',
      files(src / 'fixes/sky_seams/box_edges.c')],
     ['sky_seams/sky_seams', 'fixes/sky_seams/test_sky_seams.c',
@@ -388,8 +392,8 @@ test('shaders_up_to_date', find_program('python3'),
 # the proxy variant that targets probe.exe instead of the game
 # renamed from 'version' to avoid colliding with the main loader target
 test_version = shared_library(
-    'test_version', utils_sources, platform_sources, core_sources, feature_sources, fixes_sources, performance_sources,
-    graphics_sources,
+    'test_version', utils_sources, platform_sources, core_sources, feature_sources, fixes_sources, gameplay_sources,
+    performance_sources, graphics_sources,
     startup_sources, proxy_sources,
     name_prefix : '',
     include_directories : minhook_inc,

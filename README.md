@@ -41,6 +41,12 @@ does in detail and its settings.
 
 `distance_render` and `lod` need a graphics card with 5 GB of memory or more, and stay off on a smaller one.
 
+### Nicer to use
+
+| Feature | What it does |
+|---|---|
+| [`map_zoom`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#map_zoom) | zooms the zone map smoothly with the mouse wheel, toward the mouse |
+
 ### A higher frame rate
 
 | Feature | What it does |

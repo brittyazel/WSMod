@@ -239,8 +239,8 @@ expect "diagnostics.ini has a [packet_log] section"       "$DIAGNOSTICS" "[packe
 order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -13 | tr '\n' ' ')
 if [ "$order" = "custom_server args_fixer patch_times shadows ssao cmaa2 terrain_detail foliage lighting distance_render lod godrays skybox " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
-banners=$(grep -E '^# (SERVER|GRAPHICS|PERFORMANCE|FIXES|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
-if [ "$banners" = "SERVER GRAPHICS PERFORMANCE FIXES " ]; then echo "ok   settings.ini: a banner above each group, in order"
+banners=$(grep -E '^# (SERVER|GRAPHICS|GAMEPLAY|PERFORMANCE|FIXES|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
+if [ "$banners" = "SERVER GRAPHICS GAMEPLAY PERFORMANCE FIXES " ]; then echo "ok   settings.ini: a banner above each group, in order"
 else echo "FAIL settings.ini: the banners are $banners"; fail=1; fi
 before_graphics=$(sed -n '/^# GRAPHICS:/q;/^\[/p' "$SETTINGS" | tr -d '[]' | tr '\n' ' ')
 if [ "$before_graphics" = "custom_server args_fixer patch_times " ]; then echo "ok   settings.ini: the graphics banner comes after the server's sections"
@@ -289,6 +289,7 @@ expect_first_setting "settings.ini default: steady_wind starts with enabled = ye
 expect_first_setting "settings.ini default: addon_sizes starts with enabled = yes" "$SETTINGS" addon_sizes "enabled = yes"
 expect_first_setting "settings.ini default: item_icons starts with enabled = yes" "$SETTINGS" item_icons "enabled = yes"
 expect_first_setting "settings.ini default: wide_map starts with enabled = yes" "$SETTINGS" wide_map "enabled = yes"
+expect_first_setting "settings.ini default: map_zoom starts with enabled = yes" "$SETTINGS" map_zoom "enabled = yes"
 expect_first_setting "settings.ini default: sky_reflections starts with enabled = yes" "$SETTINGS" sky_reflections "enabled = yes"
 expect "diagnostics.ini has asset_names' debugging key" "$DIAGNOSTICS" "debug_log_missing = no"
 expect_first_setting "settings.ini default: lighting starts with enabled = yes" "$SETTINGS" lighting "enabled = yes"
@@ -583,6 +584,7 @@ expect "enabled = yes: steady_wind refuses a different build" "$DIR/wsmod.log" "
 expect "enabled = yes: addon_sizes refuses a different build" "$DIR/wsmod.log" "addon_sizes: the code that measures addons is not the build this knows, nothing changed"
 expect "enabled = yes: item_icons refuses a different build" "$DIR/wsmod.log" "item_icons: the code that gives items their icons is not the build this knows, nothing changed"
 expect "enabled = yes: wide_map refuses a different build" "$DIR/wsmod.log" "wide_map: the code that places the map is not the build this knows, nothing changed"
+expect "enabled = yes: map_zoom refuses a different build" "$DIR/wsmod.log" "map_zoom: the zone map's code is not the build this knows, nothing changed"
 expect "enabled = yes: godrays refuses a different build" "$DIR/wsmod.log" "godrays: the scene's code is not the build this knows, nothing changed"
 expect "enabled = yes: distance_render refuses a different build" "$DIR/wsmod.log" "distance_render: the scene's code is not the build this knows, nothing changed"
 expect "enabled = yes: lod refuses a different build" "$DIR/wsmod.log" "lod: the code that reads the game's files is not the build this knows: there are no stand-ins"
