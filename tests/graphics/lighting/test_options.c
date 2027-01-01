@@ -106,7 +106,7 @@ static void test_lights() {
         "sky_haze_percent 40, keep_hue_percent 40, sun_shine_percent 250, room_to_shade_percent 40, "
         "room_glow_start_percent 35, ground_most_percent 110, lamp_most_percent 300, lamp_least_percent 0, "
         "lamp_reach_percent 125, bloom_limit_percent 300, hdr_paper_white_nits 0, hdr_peak_nits 0, "
-        "hdr_expand_percent 250, hdr_expand_from_percent 70") == 0);
+        "hdr_expand_percent 250, hdr_expand_from_percent 70, hdr_glow_percent 0") == 0);
     char no_room[24];
     wsmod_lighting_options_say(&options, no_room, sizeof no_room);
     CHECK(strcmp(no_room, "sun_from_sky_percent 0,") == 0);
@@ -167,6 +167,10 @@ static void test_hdr() {
         wsmod_lighting_constants(&options, true, 1.0f, 2.25f).hdr == 0.0f);
     options.hdr_expand_from_percent = 75;
     CHECK(wsmod_lighting_constants(&options, false, 1.0f, 2.25f).expand_from == 0.75f);
+    // what glows by itself: as far as there is room; as it is in the game's own picture
+    CHECK(fabsf(wsmod_lighting_constants(&options, false, 1.0f, 2.25f).glow - 2.5f) < 1e-5f &&
+        fabsf(wsmod_lighting_constants(&options, false, 1.0f, 1.5f).glow - 1.625f) < 1e-5f &&
+        wsmod_lighting_constants(&options, true, 1.0f, 2.25f).glow == 1.0f);
     // the world's white: 160% at 450 nits with white at 200, no more on a brighter monitor, and less with less room
     CHECK(fabsf(wsmod_lighting_constants(&options, false, 1.0f, 2.25f).expand - 1.6f) < 1e-5f &&
         wsmod_lighting_constants(&options, false, 1.0f, 5.0f).expand == 1.6f);

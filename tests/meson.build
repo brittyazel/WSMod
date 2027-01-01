@@ -610,6 +610,15 @@ test_cmaa2_passes = executable(
     build_by_default : false
 )
 
+# the test of when lighting copies what glows by itself, on a stand-in Direct3D
+test_surface_glow = executable(
+    'test_surface_glow', 'wine/surface_glow/test_surface_glow.c', 'support/check.c', 'support/stand_in_log.c',
+    'support/stand_in_switch.c',
+    files(src / 'graphics/lighting/surface_glow.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of how lighting shows frames in HDR, on a stand-in Direct3D and monitor
 test_hdr_output = executable(
     'test_hdr_output', 'wine/hdr_output/test_hdr_output.c', 'support/check.c', 'support/stand_in_log.c',
@@ -767,7 +776,7 @@ if wine.found()
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
                 test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
-                test_distance_render, test_request_limit, test_report_sender, test_hdr_output],
+                test_distance_render, test_request_limit, test_report_sender, test_hdr_output, test_surface_glow],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
@@ -775,7 +784,7 @@ if wine.found()
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
                 test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
-                test_distance_render, test_request_limit, test_report_sender, test_hdr_output],
+                test_distance_render, test_request_limit, test_report_sender, test_hdr_output, test_surface_glow],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

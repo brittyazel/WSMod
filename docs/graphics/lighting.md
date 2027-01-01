@@ -106,6 +106,12 @@ With `hdr = yes` the finished frame can go past white too (`hdr_output`):
   with only what is past white shown brighter (often under 1% of the screen), HDR could not be told from without in the
   game. It goes by how bright a color is to the eye: by its brightest channel, orange ground was raised as white clouds
   are, and looked blown out. The interface is drawn after this and keeps its brightness.
+- **What glows by itself is raised most**, to 2.5 times its light, or as far as there is room. The game marks it: the first
+  picture of its G-buffer has in its alpha how much of a surface's color is glow, and its lighting adds that without any
+  light. Lamps, signs, and screens have it, and white walls do not (`surface_glow`; an empty file `wsmod\glow_view` shows
+  only that). It goes by the brightest channel, as blue neon is dark to the eye. Where something else was drawn in front
+  later, the color is another, and it counts less. The game never clears that picture, so old lamps hung in the sky at
+  first: it is cleared at the end of each frame. See-through things have no mark.
 - **The game draws into a picture of ours**, 16-bit float, put into the renderer's object for the window in place of the
   swap chain's buffer (`game/window_layout`) just before the game would take that one (`FUN_14029dec0`). The interface is
   blended onto it as ever.
@@ -123,9 +129,9 @@ With `hdr = yes` the finished frame can go past white too (`hdr_output`):
 ([cmaa2.md](cmaa2.md)).
 
 With `debug_tune` the values can be changed in `lighting_tune.txt` while the game runs (`hdr_expand_percent` and the
-others in `options.c`), the log says every five seconds how much of the picture is past white, and an empty file
-`wsmod\hdr_capture` has the picture written into `wsmod\hdr_picture.raw` once: width and height, then four 16-bit floats
-a pixel. Both wait for the graphics card, which is a short hitch.
+others in `options.c`), and an empty file `wsmod\hdr_capture` has the picture
+written into `wsmod\hdr_picture.raw` once: width and height, then four 16-bit floats a pixel. The log says how much of it
+is past white. That waits for the graphics card, which is a short hitch.
 
 ## What stays the game's
 
@@ -161,6 +167,7 @@ told from the noise (2026-12-28, Wine and DXVK, Radeon RX 7900 XT). The graphics
 | `game_passes`, `lighting.hlsl` | the game's passes with our shaders |
 | `hdr_output`, `hdr.hlsl` | the finished frame in HDR |
 | `hdr_display`, `hdr_look` | the monitor, and how bright frames are shown on it |
+| `surface_glow` | what glows by itself, kept for the last color pass |
 | `hdr_capture` | what the picture holds, for `debug_tune` |
 | `options`, `tune_file` | the values, and reading others while the game runs |
 

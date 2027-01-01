@@ -202,8 +202,8 @@ It uses more video memory (about 60 MB at 3440x1440) and some GPU time.
 **HDR** (`hdr`, off by default, experimental): on an HDR monitor, what is brighter than white (the sun, glints, lit
 screens) is shown brighter than white, and everything in finer steps, so slow changes of color show fewer bands. White
 things in the world, such as clouds, are shown up to 1.6 times as bright as without HDR, less if paper white is near the
-peak. Darker tones, strong colors
-such as orange ground, and the interface stay as they are, or nearly.
+peak. Lamps, signs, and screens, which the game marks as glowing by themselves, are raised most, colored ones too.
+Darker tones, strong colors such as orange ground, and the interface stay as they are, or nearly.
 
 - Turn HDR on in the system first. On Linux the game must run on Wine's Wayland driver, with DXVK's HDR allowed
   (`DXVK_HDR=1`; Bottles and Proton have a setting for each), on a desktop that can show HDR.

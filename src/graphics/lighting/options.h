@@ -43,6 +43,7 @@ typedef struct {
     uint32_t hdr_peak_nits; ///< The brightest the monitor is given; 0: what it says it can.
     uint32_t hdr_expand_percent; ///< How bright the world's white is there at most, of the interface's.
     uint32_t hdr_expand_from_percent; ///< How bright a color must be to be shown brighter for that, of white.
+    uint32_t hdr_glow_percent; ///< How bright what glows by itself is there at most, of without HDR.
     bool hdr; ///< Show light past white on an HDR monitor.
     bool debug_tune; ///< Read other values for the light from wsmod\lighting_tune.txt while the game runs.
 } WSModLightingOptions;
@@ -56,7 +57,7 @@ typedef struct {
     float hdr; ///< 1: the picture goes past white; 0: it is cut off there.
     float expand; ///< How many times as bright white is shown: 1 without HDR.
     float expand_from; ///< What is darker than this stays as it is.
-    float unused; ///< Constants come in rows of four.
+    float glow; ///< How many times as bright what glows by itself is shown in HDR; 1: as it is; below 0: only that.
 } WSModLightingConstants;
 
 /// The comment written above the [lighting] line in a new settings.ini.

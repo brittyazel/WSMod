@@ -7,6 +7,7 @@
 
 #include "game_lights.h"
 #include "game_passes.h"
+#include "surface_glow.h"
 #include "hdr_output.h"
 #include "light_targets.h"
 #include "options.h"
@@ -38,6 +39,8 @@ static WSModLightingOptions g_in_use; // the same, or as debug_tune's file has t
 static WSModFileSwitch g_off_switch;
 static WSModFileSwitch g_room_glow_switch; // the glow in rooms alone
 static WSModFileSwitch g_hdr_switch; // HDR alone
+static ID3D11DeviceContext* g_context; // the game's immediate one; nullptr without a device
+static bool g_glow_bound; // for the last color pass
 static bool g_in_world; // the player's character is in the world: not the login or the character screen
 
 /// Whether the light is ours: in the world, without the off switch's file.
@@ -90,7 +93,8 @@ static void frame_lit(ID3D11DeviceContext* context) {
     wsmod_world_skies_frame_end();
     const float brightest = wsmod_hdr_output_brightest();
     wsmod_picture_range_set(g_off_switch.on ? 1.0f : brightest);
-    wsmod_game_passes_set(context, &g_in_use, wsmod_game_lights_day(), brightest);
+    wsmod_game_passes_set(context, &g_in_use, wsmod_game_lights_day(), brightest, wsmod_surface_glow_bind(context, brightest > 1.0f));
+    g_glow_bound = true;
 }
 
 /// When the game makes a pixel shader.
@@ -102,6 +106,7 @@ static void frame_lit(ID3D11DeviceContext* context) {
 static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
                               ID3D11PixelShader* shader) {
     wsmod_game_passes_shader_made(bytecode, size, shader);
+    wsmod_surface_glow_shader_made(bytecode, size, shader);
 }
 
 /// Before each of the game's draws: one of game_passes' is made with our shader. The sky's only while the light is
@@ -111,6 +116,7 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
 /// @param context  The game's immediate context (d3d11/hooks passes no other).
 /// @return Our shader, or nullptr to draw with the game's.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
+    wsmod_surface_glow_drawn(context);
     const WSModGamePass pass = wsmod_game_passes_drawn(context);
     switch (pass) {
     case WSMOD_PASS_WORLD:
@@ -128,11 +134,22 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
     return nullptr;
 }
 
+/// After each draw: the copy of the surfaces is bound for the last color pass alone.
+///
+/// @param context  The game's immediate context.
+static void after_draw(ID3D11DeviceContext* context) {
+    if (g_glow_bound) {
+        g_glow_bound = false;
+        wsmod_surface_glow_unbind(context);
+    }
+}
+
 /// When the game makes its device.
 ///
 /// @param device     The game's device.
 /// @param immediate  Its immediate context.
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
+    g_context = immediate;
     wsmod_game_passes_device_made(device, &g_in_use);
     if (g_options.hdr) {
         wsmod_hdr_output_device_made(device, immediate);
@@ -145,6 +162,8 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 static void device_lost() {
     wsmod_light_targets_stop();
     wsmod_hdr_output_device_lost();
+    wsmod_surface_glow_device_lost();
+    g_context = nullptr;
     wsmod_game_lights_set(nullptr);
     wsmod_world_skies_set(nullptr);
 }
@@ -154,6 +173,9 @@ static void device_lost() {
 /// @param swap_chain  The swap chain shown.
 static void before_present(IDXGISwapChain* swap_chain) {
     wsmod_sky_things_age();
+    if (g_context) {
+        wsmod_surface_glow_frame_end(g_context);
+    }
     if (g_options.hdr) {
         (void)wsmod_file_switch_follow(&g_hdr_switch, GetTickCount64(),
                                        "lighting: HDR off (" HDR_SWITCH_PATH " is there)", "lighting: HDR back on");
@@ -163,7 +185,7 @@ static void before_present(IDXGISwapChain* swap_chain) {
 
 static const WSModD3D11Listener LISTENER = {
         .device_made = device_made, .device_lost = device_lost, .pixel_shader_made = pixel_shader_made,
-        .before_draw = before_draw, .before_present = before_present,
+        .before_draw = before_draw, .after_draw = after_draw, .before_present = before_present,
     };
 
 /// Reads the settings, checks the game's code, asks to be told about the game's device, and hooks how the light targets

@@ -22,6 +22,7 @@
 Texture2D<float4> light_texture : register(t0);
 Texture2D<float4> bloom_texture : register(t1);
 Texture3D<float4> grading_texture : register(t2);
+Texture2D<float4> surfaces : register(t12); // the G-buffer's first picture: color, and how much of it is glow
 SamplerState light_sampler : register(s0);
 SamplerState bloom_sampler : register(s1);
 SamplerState grading_sampler : register(s2);
@@ -46,7 +47,7 @@ cbuffer settings : register(b12) {
     float hdr; // 1: the picture goes past white, for HDR; 0: it is cut off there
     float expand; // how many times as bright white is shown in HDR
     float expand_from; // what is darker than this stays as it is, in the picture's steps (white is 1)
-    float unused;
+    float glow; // how many times as bright what glows by itself is shown in HDR; 1: as it is; below 0: only that
 };
 
 // a color past white keeps some of its hue up to the first brightness, and has none of it left at the second
@@ -58,6 +59,11 @@ static const float BLOOM_MOST = 4.0;
 // a bit of sky as bright as this to the eye gets none of sky_brightness, and from the second on all of it
 static const float PALE_FROM = 0.2;
 static const float PALE_FULL = 0.7;
+
+// a surface's own glow counts from the first brightness on, and is whole from the second
+static const float GLOW_FROM = 0.1;
+static const float GLOW_WHOLE = 0.5;
+static const float GLOW_HARDLY = 0.03; // so that a channel with next to none says nothing
 
 // what the vertex shader (DefaultVS) hands on, in the order the game's has it
 struct Input {
@@ -123,6 +129,27 @@ float4 finish(float3 color, float alpha) {
     return saturate(float4(pow(abs(color), gamma_power), alpha));
 }
 
+// how much of a pixel glows by itself
+//
+// The mark is of the surface. What was drawn in front of it later, as grass or smoke, has another color: as far as less of
+// the glow's is there, it counts less. By the brightest channel: blue neon is dark to the eye.
+//
+// @param light  The light, from the light target.
+// @param uv     Where on the screen.
+// @return 0 to 1.
+float glowing(float3 light, float2 uv) {
+    [branch] if (glow == 1) {
+        return 0;
+    }
+    float2 size;
+    surfaces.GetDimensions(size.x, size.y);
+    const float4 surface = surfaces.Load(int3(uv * size, 0));
+    const float3 own = surface.rgb * surface.a;
+    const float3 there = (light + GLOW_HARDLY) / (own + GLOW_HARDLY);
+    const float seen = saturate(min(there.r, min(there.g, there.b)));
+    return smoothstep(GLOW_FROM, GLOW_WHOLE, brightest(own)) * seen * seen;
+}
+
 // how much brighter a pixel is shown in HDR
 //
 // A day's sky is white to a quarter past it all over, and cut off at white it is one flat color: what was cut off is given
@@ -136,14 +163,15 @@ float4 finish(float3 color, float alpha) {
 // @param graded   The graded color, not cut off.
 // @param within   The same brought back to white.
 // @param picture  The pixel without HDR.
+// @param glowing  How much of it glows by itself.
 // @return What the picture's channels are multiplied by.
-float3 past_white(float3 graded, float3 within, float3 picture) {
+float3 past_white(float3 graded, float3 within, float3 picture, float glowing) {
     const float shown = min(pow(max(brightest(graded), 1), gamma_power), WSMOD_HDR_MOST);
     const float3 cut_off = clamp(pow(max(graded, 0.0001) / max(within, 0.0001), gamma_power), 1, WSMOD_HDR_MOST);
     const float3 past = lerp(cut_off, shown, smoothstep(WSMOD_HDR_OWN_COLOR_TO, WSMOD_HDR_WHITE_FROM, shown));
     const float light = dot(pow(picture, WSMOD_PICTURE_POWER), float3(WSMOD_EYE_RED, WSMOD_EYE_GREEN, WSMOD_EYE_BLUE));
     const float more = lerp(1, expand, smoothstep(expand_from, 1, pow(light, 1 / WSMOD_PICTURE_POWER)));
-    return past * pow(more, 1 / WSMOD_PICTURE_POWER);
+    return past * pow(max(more, lerp(1, glow, glowing)), 1 / WSMOD_PICTURE_POWER);
 }
 
 // Downsample1_2PS#1, the bloom's first step: the light at half size, its color up to 1 and what it is times that in
@@ -185,11 +213,17 @@ float4 sky_ps(float4 position : SV_Position, float4 color : COLOR) : SV_Target {
 // @param input  From the vertex shader.
 // @return The pixel.
 float4 world_ps(Input input) : SV_Target {
+    [branch] if (glow < 0) {
+        float2 size;
+        surfaces.GetDimensions(size.x, size.y);
+        const float4 surface = surfaces.Load(int3(input.uv * size, 0));
+        return float4(surface.rgb * surface.a, 1);
+    }
     const float4 light = light_texture.Sample(light_sampler, input.uv);
     const float3 graded = grade(light.rgb, input.uv);
     const float3 within = within_white(graded);
     const float4 shown = finish(within, light.a);
-    return hdr > 0 ? float4(shown.rgb * past_white(graded, within, shown.rgb), shown.a) : shown;
+    return hdr > 0 ? float4(shown.rgb * past_white(graded, within, shown.rgb, glowing(light.rgb, input.uv)), shown.a) : shown;
 }
 
 // WorldPS#1, with a grading table
@@ -197,9 +231,15 @@ float4 world_ps(Input input) : SV_Target {
 // @param input  From the vertex shader.
 // @return The pixel.
 float4 world_graded_ps(Input input) : SV_Target {
+    [branch] if (glow < 0) {
+        float2 size;
+        surfaces.GetDimensions(size.x, size.y);
+        const float4 surface = surfaces.Load(int3(input.uv * size, 0));
+        return float4(surface.rgb * surface.a, 1);
+    }
     const float4 light = light_texture.Sample(light_sampler, input.uv);
     const float3 graded = grade(light.rgb, input.uv);
     const float3 within = within_white(graded);
     const float4 shown = finish(look_up(within), light.a);
-    return hdr > 0 ? float4(shown.rgb * past_white(graded, within, shown.rgb), shown.a) : shown;
+    return hdr > 0 ? float4(shown.rgb * past_white(graded, within, shown.rgb, glowing(light.rgb, input.uv)), shown.a) : shown;
 }

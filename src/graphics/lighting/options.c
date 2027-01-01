@@ -40,6 +40,7 @@ static const LookValue LOOK[] = {
         {FIELD(hdr_peak_nits), 0, 10000, 0},
         {FIELD(hdr_expand_percent), 100, 500, 160},
         {FIELD(hdr_expand_from_percent), 0, 95, 60},
+        {FIELD(hdr_glow_percent), 100, 1000, 250},
     };
 #undef FIELD
 static constexpr size_t LOOK_VALUES = sizeof LOOK / sizeof LOOK[0];
@@ -55,6 +56,8 @@ static constexpr float NO_LIMIT = 65536.0f;
 /// hdr_expand_percent. The rest is the sun's: with paper white near the peak clouds came as near to it as the sun. It is
 /// what 160% was where that was chosen, with white at 200 nits and the peak at 450.
 static constexpr float WHITE_OF_THE_WAY = 0.48f;
+/// And what glows by itself, up to hdr_glow_percent: past the brightest, as few glows are as bright as white.
+static constexpr float GLOW_OF_THE_WAY = 1.25f;
 
 /// Reads the values debug_tune's file has over what is there.
 ///
@@ -181,7 +184,7 @@ WSModSkiesLook wsmod_lighting_skies(const WSModLightingOptions* options) {
 WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, const bool original,
                                                 const float day, const float brightest) {
     WSModLightingConstants constants = {
-            .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f,
+            .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f, .glow = 1.0f,
         };
     if (original) {
         return constants;
@@ -190,6 +193,7 @@ WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* opti
     constants.hdr = brightest > 1.0f ? 1.0f : 0.0f;
     const float with_room = 1.0f + (brightest - 1.0f) * WHITE_OF_THE_WAY;
     constants.expand = fminf((float)options->hdr_expand_percent / 100.0f, with_room);
+    constants.glow = fminf((float)options->hdr_glow_percent / 100.0f, 1.0f + (brightest - 1.0f) * GLOW_OF_THE_WAY);
     constants.expand_from = (float)options->hdr_expand_from_percent / 100.0f;
     constants.bloom_limit = (float)options->bloom_limit_percent / 100.0f;
     const float by_day = (float)options->sky_brightness_percent / 100.0f;

@@ -18,8 +18,6 @@
 #define CAPTURE_SWITCH_PATH "wsmod\\hdr_capture"
 #define CAPTURE_PATH "wsmod\\hdr_picture.raw"
 
-/// How often the picture is counted, in milliseconds.
-static constexpr uint64_t COUNT_INTERVAL_MS = 5000;
 /// The number a 16-bit float holds.
 ///
 /// @param half  Its bits.
@@ -56,17 +54,15 @@ static void write_picture(const D3D11_MAPPED_SUBRESOURCE* mapped, const uint32_t
 
 /// By a copy the CPU can read.
 void wsmod_hdr_capture_frame(ID3D11Device* device, ID3D11DeviceContext* context, ID3D11Texture2D* picture) {
-    static uint64_t logged_ms;
-    const uint64_t now_ms = GetTickCount64();
     static WSModFileSwitch capture;
-    if (logged_ms == 0) {
+    static bool known;
+    if (!known) {
+        known = true;
         (void)wsmod_file_switch_init(&capture, CAPTURE_SWITCH_PATH); // else: never there
     }
-    const bool asked = wsmod_file_switch_triggered(&capture, now_ms);
-    if (!asked && now_ms - logged_ms < COUNT_INTERVAL_MS) {
+    if (!wsmod_file_switch_triggered(&capture, GetTickCount64())) {
         return;
     }
-    logged_ms = now_ms;
     D3D11_TEXTURE2D_DESC desc;
     ID3D11Texture2D_GetDesc(picture, &desc);
     desc.Usage = D3D11_USAGE_STAGING;
@@ -79,9 +75,7 @@ void wsmod_hdr_capture_frame(ID3D11Device* device, ID3D11DeviceContext* context,
     ID3D11DeviceContext_CopyResource(context, (ID3D11Resource*)copy, (ID3D11Resource*)picture);
     D3D11_MAPPED_SUBRESOURCE mapped;
     if (SUCCEEDED(ID3D11DeviceContext_Map(context, (ID3D11Resource*)copy, 0, D3D11_MAP_READ, 0, &mapped))) {
-        if (asked) {
-            write_picture(&mapped, desc.Width, desc.Height);
-        }
+        write_picture(&mapped, desc.Width, desc.Height);
         uint32_t past[3] = {}; // white, a quarter past it, and twice white
         uint32_t looked = 0;
         float most = 0.0f;

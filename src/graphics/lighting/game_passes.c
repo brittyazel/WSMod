@@ -117,8 +117,11 @@ void wsmod_game_passes_device_made(ID3D11Device* device, const WSModLightingOpti
 
 /// Written only when they are others than before.
 void wsmod_game_passes_set(ID3D11DeviceContext* context, const WSModLightingOptions* options, const float day,
-                           const float brightest) {
-    const WSModLightingConstants constants = wsmod_lighting_constants(options, false, day, brightest);
+                           const float brightest, const WSModGlowUse glow) {
+    WSModLightingConstants constants = wsmod_lighting_constants(options, false, day, brightest);
+    if (glow != WSMOD_GLOW_RAISED) {
+        constants.glow = glow == WSMOD_GLOW_ALONE ? -1.0f : 1.0f;
+    }
     if (!g_settings || memcmp(&constants, &g_constants, sizeof constants) == 0) {
         return;
     }

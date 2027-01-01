@@ -11,6 +11,7 @@
 #define WSMOD_LIGHTING_GAME_PASSES_H
 
 #include "options.h"
+#include "surface_glow.h"
 
 #define COBJMACROS
 #include <windows.h>
@@ -46,8 +47,9 @@ void wsmod_game_passes_device_made(ID3D11Device* device, const WSModLightingOpti
 /// @param options  The settings.
 /// @param day      How much of a day it is, 0 to 1.
 /// @param brightest  The brightest light the monitor is given, white being 1; 1: the picture ends there.
+/// @param glow     What is bound of the surfaces' glow.
 void wsmod_game_passes_set(ID3D11DeviceContext* context, const WSModLightingOptions* options, float day,
-                           float brightest);
+                           float brightest, WSModGlowUse glow);
 
 /// Call before a draw to learn which of the passes it is.
 ///

@@ -10,9 +10,8 @@
 #include <windows.h>
 #include <d3d11.h>
 
-/// Call in each frame: logs every few seconds how much of the picture is past white, and its brightest; and writes it
-/// into wsmod\hdr_picture.raw when an empty file wsmod\hdr_capture is there, which goes. Both wait for the graphics
-/// card, which is a hitch.
+/// Call in each frame: when an empty file wsmod\hdr_capture is there, which goes, writes the picture into
+/// wsmod\hdr_picture.raw and logs how much of it is past white, and its brightest. That waits for the graphics card.
 ///
 /// @param device   The game's device.
 /// @param context  Its immediate context.
