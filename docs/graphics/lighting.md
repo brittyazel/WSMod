@@ -127,14 +127,29 @@ With `hdr = yes` the finished frame can go past white too (`hdr_output`):
 - **The game draws into a picture of ours**, 16-bit float, put into the renderer's object for the window in place of the
   swap chain's buffer (`game/window_layout`) just before the game would take that one (`FUN_14029dec0`). The interface is
   blended onto it as ever.
-- **Before a frame is shown** `hdr.hlsl` draws that picture into the swap chain, which has 10 bits a color: as light in
-  HDR10, past white held below the monitor's brightest (the first 45% of the way there is left alone, so that
+- **Before a frame is shown** `hdr.hlsl` draws that picture into the swap chain: as light, past white held below the monitor's brightest (the first 45% of the way there is left alone, so that
   clouds keep their shading), or, if the monitor is not in HDR, as it is. The monitor is
-  looked at once a second (`hdr_display`), so HDR can be turned on and off, and the window moved, while the game runs. How bright the
-  system's white is, which `auto` needs, is asked only when it may be another: Windows goes through its monitors for it.
-- **Steps become light** the way the system does it for programs without HDR, so that the picture looks the same: by the
-  power 2.2 under Wine, whose desktops do so, and by sRGB's curve on Windows. White is as bright as Windows' own, or 203
-  nits where the system does not say (`hdr_look`).
+  looked at once a second (`hdr_display`), so HDR can be turned on and off, and the window moved, while the game runs.
+  How bright the system's white is, which `auto` needs, and whether HDR is on in Windows are asked only when they may be
+  something else, as when the player comes back to the game: Windows goes through its monitors for it. It is asked
+  because DXVK does not know: with `dxgi.enableHDR` it says of every monitor that it is in HDR.
+- **Three ways to show it**, and all else is shared: the picture, the light, how it is held below the brightest, and the
+  draw.
+
+  | Way | When | Buffers | What the shader writes |
+  |---|---|---|---|
+  | without HDR | the monitor is not in HDR, or it is switched off | 10 bits | the picture as it is |
+  | HDR10 | Linux, and Windows where the next cannot be had | 10 bits | light in BT.2020's colors and PQ's steps |
+  | scRGB | Windows, where it says itself that HDR is on | 16-bit float | light as it is, 1 being 80 nits |
+
+  `hdr_look` picks one, in one place. If the swap chain cannot have it, the one above it in the table is taken.
+- **Why Windows gets float:** in HDR10 the game was dull and washed out on one monitor (Radeon, native Direct3D and
+  DXVK) whenever it filled the screen and was in front: Windows then hands its frames on as they are. A volume
+  notification over it was enough to make it right. Why HDR10 went wrong there is not known. Microsoft recommends float,
+  and advises against telling Windows how bright frames are (HDR metadata): only a Linux desktop is told.
+- **Steps become light** by the power 2.2, as on an ordinary monitor. Linux desktops show programs without HDR so too.
+  Windows does not on a monitor in HDR: it goes by sRGB's curve, which makes dark tones lighter, and the game looked flat
+  next to itself without HDR. White is as bright as Windows' own, or 203 nits where the system does not say (`hdr_look`).
 - **When the game copies its frame** (`FUN_1402ad410`, for a screenshot) it is given one in 8 bits.
 
 `cmaa2` is told how far past white the monitor shows the picture (`game/picture_range`), and smooths it folded into its 8 bits
@@ -189,7 +204,9 @@ The first two were measured outside the game, with HDR in it (2026-12-31 and 202
 | `light_targets` | the pictures in 16-bit float |
 | `game_passes`, `lighting.hlsl` | the game's passes with our shaders |
 | `hdr_output`, `hdr.hlsl` | the finished frame in HDR |
-| `hdr_display`, `hdr_look` | the monitor, and how bright frames are shown on it |
+| `hdr_look` | which of the three ways the frame is shown, and how bright |
+| `hdr_display`, `hdr_windows` | what is known of the monitor: by DXGI, and by Windows itself |
+| `hdr_swap_chain` | the swap chain set up for a way: its format and color space |
 | `surface_glow` | what glows by itself, kept for the bloom and the last color pass |
 | `hdr_capture` | what the picture holds, for `debug_tune` |
 | `options`, `tune_file` | the values, and reading others while the game runs |

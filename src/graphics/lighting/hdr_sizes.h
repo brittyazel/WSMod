@@ -1,4 +1,4 @@
-// hdr_sizes.h - what hdr.hlsl, lighting.hlsl, and hdr_output.c all need to know of HDR
+// hdr_sizes.h - what the shaders and the C code both need to know of HDR
 //
 // Only #defines and comments: the shader compiler reads it too.
 //
@@ -14,8 +14,14 @@
 #define WSMOD_HDR_OWN_COLOR_TO 1.4
 #define WSMOD_HDR_WHITE_FROM 2.0
 
-// how the system makes light of a picture's steps, where it shows a program without HDR
-#define WSMOD_HDR_CURVE_POWER 0 // the power 2.2, as an ordinary monitor does
-#define WSMOD_HDR_CURVE_SRGB 1 // sRGB's own curve, as Windows does on an HDR monitor
+// The three ways the finished frame is shown. hdr_look picks one, hdr_swap_chain sets the swap chain up for it, and
+// hdr.hlsl writes the frame as it needs it. Where one cannot be had, the one before it is taken.
+#define WSMOD_SHOWN_SDR 0 // as the game drew it, nothing past white
+#define WSMOD_SHOWN_HDR10 1 // light in HDR10's steps, 10 bits a color: Linux, and Windows where the next cannot be had
+#define WSMOD_SHOWN_SCRGB 2 // light as it is, 16-bit float: Windows
+#define WSMOD_SHOWN_WAYS 3
+
+// how bright 1 is in scRGB, in nits
+#define WSMOD_HDR_SCRGB_NITS 80.0
 
 #endif

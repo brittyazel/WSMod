@@ -278,6 +278,8 @@ graphics_sources = files(
     'src/graphics/lighting/hdr_display.c',
     'src/graphics/lighting/hdr_look.c',
     'src/graphics/lighting/hdr_output.c',
+    'src/graphics/lighting/hdr_swap_chain.c',
+    'src/graphics/lighting/hdr_windows.c',
     'src/graphics/lighting/light_balance.c',
     'src/graphics/lighting/light_targets.c',
     'src/graphics/lighting/lighting.c',

@@ -205,7 +205,8 @@ things in the world, such as clouds, are shown up to 1.6 times as bright as with
 peak. Lamps, signs, and screens, which the game marks as glowing by themselves, are raised most, colored ones too.
 Darker tones, strong colors such as orange ground, and the interface stay as they are, or nearly.
 
-- Turn HDR on in the system first. On Linux the game must run on Wine's Wayland driver, with DXVK's HDR allowed
+- Turn HDR on in the system first. With DXVK on Windows, put `dxgi.enableHDR = True` into `dxvk.conf` too; Windows' own
+  Direct3D needs nothing more. On Linux the game must run on Wine's Wayland driver, with DXVK's HDR allowed
   (`DXVK_HDR=1`; Bottles and Proton have a setting for each), on a desktop that can show HDR.
 - Play in a window or borderless: the game's exclusive full screen cannot show HDR.
 - `hdr_paper_white_nits` (`auto`) is how bright plain white is, and with it the whole picture and the interface. Raise it in a
@@ -215,7 +216,7 @@ Darker tones, strong colors such as orange ground, and the interface stay as the
 - `hdr_peak_nits` (`auto`) is the brightest your monitor can show; its maker or a review says it. Too high, and the sun and
   bright clouds lose their detail; too low, and they are dull. `auto` takes what the monitor says, 1000 nits at most, but
   some say too much. Where it is not known, as mostly under Wine, `auto` is 450.
-- `wsmod.log` says whether frames are shown in HDR10, or why not. Where they cannot be, the game looks as without it.
+- `wsmod.log` says whether frames are shown in HDR, or why not. Where they cannot be, the game looks as without it.
 - To compare, put an empty file named `lighting_hdr_off` in the `wsmod` folder while playing.
 
 In `diagnostics.ini`, `debug_tune = yes` reads other values for the light from `wsmod\lighting_tune.txt` while the

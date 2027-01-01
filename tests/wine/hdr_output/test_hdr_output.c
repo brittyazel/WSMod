@@ -12,6 +12,8 @@
 #include "graphics/lighting/hdr_capture.h"
 #include "graphics/lighting/hdr_display.h"
 #include "graphics/lighting/hdr_output.h"
+#include "graphics/lighting/hdr_sizes.h"
+#include "test_hdr_windows.h"
 #include "platform/com.h"
 #include "platform/d3d11/constants.h"
 #include "platform/d3d11/fullscreen.h"
@@ -50,16 +52,20 @@ static DXGI_FORMAT g_format = DXGI_FORMAT_R8G8B8A8_UNORM;
 static UINT g_width = 640;
 static bool g_takes_hdr = true; ///< It can be shown in HDR10.
 static DXGI_COLOR_SPACE_TYPE g_space = DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+static bool g_takes_float = true; ///< Its buffers can be 16-bit float,
+static bool g_shows_float = true; ///< and be shown as light.
+static bool g_flushed; ///< Since something was drawn.
 static UINT g_said_peak; ///< How bright it was told frames are; 0: not told.
 
 // the monitor
-static WSModHdrDisplay g_monitor = {.hdr = true, .wine = false, .peak_nits = 1000.0f};
-static float g_white = 240.0f;
-static int g_white_asked;
+static WSModHdrDisplay g_monitor = {
+        .hdr = true, .windows = WSMOD_HDR_SWITCH_ON, .white_nits = 240.0f, .peak_nits = 1000.0f,
+    };
+static int g_asked; ///< How often Windows itself was to be asked.
 static bool g_in_front = true;
 
 static bool g_no_room; ///< The picture cannot be made.
-static float g_look[4]; ///< What was written for the monitor last.
+static WSModHdrLook g_look; ///< What was written for the monitor last.
 static ID3D11Buffer* g_buffers[2]; ///< For the monitor, and for a picture without HDR.
 static size_t g_buffer_count;
 static const ID3D11Buffer* g_drawn_with; ///< Which of them the last draw had.
@@ -110,6 +116,10 @@ static HRESULT STDMETHODCALLTYPE get_desc([[maybe_unused]] IDXGISwapChain4* chai
 static HRESULT STDMETHODCALLTYPE resize([[maybe_unused]] IDXGISwapChain4* chain, [[maybe_unused]] UINT count,
                                         const UINT width, [[maybe_unused]] UINT height, const DXGI_FORMAT format,
                                         [[maybe_unused]] UINT flags) {
+    CHECK(format != DXGI_FORMAT_R16G16B16A16_FLOAT || g_flushed); // the last ones are given back before it
+    if (format == DXGI_FORMAT_R16G16B16A16_FLOAT && !g_takes_float) {
+        return E_FAIL;
+    }
     g_width = width;
     g_format = format;
     return S_OK;
@@ -122,10 +132,19 @@ static HRESULT STDMETHODCALLTYPE query_chain(IDXGISwapChain4* chain, [[maybe_unu
     return S_OK;
 }
 
-/// HDR10 only where it can be shown.
+/// HDR only where it can be shown.
 static HRESULT STDMETHODCALLTYPE check_space([[maybe_unused]] IDXGISwapChain4* chain, const DXGI_COLOR_SPACE_TYPE space,
                                              UINT* support) {
-    *support = space == DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709 || g_takes_hdr ? 1 : 0;
+    // as DXVK and Windows have it: light is for float buffers alone, and nothing else is for those
+    const bool is_float = g_format == DXGI_FORMAT_R16G16B16A16_FLOAT;
+    bool can = g_takes_hdr && !is_float;
+    if (space == DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709) {
+        can = g_takes_hdr && is_float && g_shows_float;
+    }
+    else if (space == DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709) {
+        can = !is_float;
+    }
+    *support = can ? 1 : 0;
     return S_OK;
 }
 
@@ -156,6 +175,11 @@ static HRESULT STDMETHODCALLTYPE create_target([[maybe_unused]] ID3D11Device* de
                                                ID3D11RenderTargetView** view) {
     *view = (ID3D11RenderTargetView*)make(((Thing*)resource)->format);
     return S_OK;
+}
+
+/// Notes it.
+static void STDMETHODCALLTYPE flush([[maybe_unused]] ID3D11DeviceContext* context) {
+    g_flushed = true;
 }
 
 /// Not looked at.
@@ -224,13 +248,15 @@ void wsmod_hdr_capture_frame([[maybe_unused]] ID3D11Device* device, [[maybe_unus
     CHECK(false); // debug_tune is off
 }
 
-WSModHdrDisplay wsmod_hdr_display_of([[maybe_unused]] HWND window) {
-    return g_monitor;
-}
-
-float wsmod_hdr_display_white([[maybe_unused]] const void* monitor) {
-    g_white_asked++;
-    return g_white;
+WSModHdrDisplay wsmod_hdr_display_of([[maybe_unused]] HWND window, const WSModHdrDisplay* last) {
+    WSModHdrDisplay now = g_monitor;
+    if (last) {
+        now.white_nits = last->white_nits;
+    }
+    else {
+        g_asked++;
+    }
+    return now;
 }
 
 bool wsmod_hdr_display_in_front([[maybe_unused]] HWND window) {
@@ -250,6 +276,7 @@ void wsmod_d3d11_fullscreen_bind([[maybe_unused]] ID3D11DeviceContext* context,
 
 void wsmod_d3d11_fullscreen_draw([[maybe_unused]] ID3D11DeviceContext* context) {
     g_draws++;
+    g_flushed = false;
 }
 
 void wsmod_d3d11_set_targets([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT count,
@@ -309,7 +336,7 @@ HRESULT wsmod_d3d11_constants_make([[maybe_unused]] ID3D11Device* device, const 
 bool wsmod_d3d11_constants_write([[maybe_unused]] ID3D11DeviceContext* context, ID3D11Buffer* buffer, const void* data,
                                  const size_t size) {
     if (buffer == g_buffers[0]) {
-        memcpy(g_look, data, size);
+        memcpy(&g_look, data, size);
     }
     return true;
 }
@@ -341,9 +368,13 @@ static void remake(const UINT width) {
 static float show(const WSModLightingOptions* options, const bool off) {
     const int before = g_draws;
     wsmod_hdr_output_show((IDXGISwapChain*)&g_chain, options, off);
-    CHECK(g_draws == before + 1 && g_target->format == DXGI_FORMAT_R10G10B10A2_UNORM);
-    const bool hdr = g_space == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
-    CHECK(g_drawn_with == g_buffers[hdr ? 0 : 1]); // never the one way of showing it in the other's color space
+    const bool as_light = g_space == DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
+    const bool hdr = as_light || g_space == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+    // the buffers, their color space, and what the shader is told belong together
+    CHECK(g_draws == before + 1);
+    CHECK(g_target->format == (as_light ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R10G10B10A2_UNORM));
+    CHECK(g_look.way == (as_light ? WSMOD_SHOWN_SCRGB : hdr ? WSMOD_SHOWN_HDR10 : WSMOD_SHOWN_SDR));
+    CHECK(g_drawn_with == g_buffers[0]);
     CHECK(hdr == (wsmod_hdr_output_brightest() > 1.0f));
     return wsmod_hdr_output_brightest();
 }
@@ -369,18 +400,41 @@ static void test_taken_over() {
     g_no_room = false;
 }
 
-/// Shown in HDR10 as bright as it is set, without with the off switch, and so again when the window's size changes.
+/// Shown in HDR as bright as it is set, without with the off switch, and so again when the window's size changes.
 static void test_shown() {
     const WSModLightingOptions options = {
             .hdr_paper_white_nits = 200, .hdr_peak_nits = 450,
         };
     remake(800);
-    CHECK(fabsf(show(&options, false) - 2.25f) < 0.001f && g_look[0] == 200.0f && g_said_peak == 450);
+    CHECK(fabsf(show(&options, false) - 2.25f) < 0.001f && g_look.white_nits == 200.0f);
+    CHECK(g_format == DXGI_FORMAT_R16G16B16A16_FLOAT);
+    CHECK(show(&options, true) == 1.0f && g_format == DXGI_FORMAT_R10G10B10A2_UNORM);
+    CHECK(g_said_peak == 0);
+    g_monitor.wine = true; // it does not say whether HDR is on, and gets HDR10
+    g_monitor.windows = WSMOD_HDR_SWITCH_UNKNOWN;
+    remake(640);
+    CHECK(show(&options, false) > 2.0f && g_said_peak == 450 && g_format == DXGI_FORMAT_R10G10B10A2_UNORM);
     CHECK(show(&options, true) == 1.0f && g_said_peak == 0);
     CHECK(show(&options, false) > 2.0f);
     remake(1024);
     CHECK(show(&options, false) > 2.0f && g_said_peak == 450);
-    CHECK(g_white_asked == 0); // it is set: nobody needs the system's
+    g_monitor.wine = false;
+    g_monitor.windows = WSMOD_HDR_SWITCH_ON;
+    g_said_peak = 0;
+    g_takes_float = false; // then Windows gets HDR10 too, and is not asked for float again in every frame
+    remake(640);
+    stand_in_log_clear();
+    for (int i = 0; i < 3; i++) {
+        CHECK(show(&options, false) > 2.0f && g_format == DXGI_FORMAT_R10G10B10A2_UNORM);
+    }
+    CHECK(stand_in_log_count() == 2 && g_said_peak == 0);
+    g_takes_float = true;
+    g_shows_float = false; // the same where float buffers can be made but not shown as light
+    remake(640);
+    for (int i = 0; i < 3; i++) {
+        CHECK(show(&options, false) > 2.0f && g_format == DXGI_FORMAT_R10G10B10A2_UNORM);
+    }
+    g_shows_float = true;
 }
 
 /// A monitor that is said to be in HDR, but cannot be shown it (DXVK on X11), is shown frames without; it is not tried
@@ -393,28 +447,89 @@ static void test_refused() {
     for (int i = 0; i < 5; i++) {
         CHECK(show(&options, false) == 1.0f);
     }
-    CHECK(stand_in_log_count() == 2);
+    CHECK(stand_in_log_count() == 3); // neither of the two ways, and how it is shown instead
     g_takes_hdr = true;
 }
 
-/// The system's white is asked for with auto alone: once, and when the player comes back to the game, who may have
+/// What DXVK says of a monitor does not count while HDR is off in Windows; and the log says whose setting it is.
+static void test_switch() {
+    const WSModLightingOptions options = {.hdr_peak_nits = 450};
+    g_monitor.windows = WSMOD_HDR_SWITCH_OFF;
+    remake(640);
+    CHECK(show(&options, false) == 1.0f && strstr(stand_in_log_last(), "Windows' display settings"));
+    g_asked = 0;
+    Sleep(1100);
+    CHECK(show(&options, false) == 1.0f && g_asked == 0); // not each time the monitor is looked at
+    g_monitor.windows = WSMOD_HDR_SWITCH_ON;
+    g_in_front = false;
+    (void)show(&options, false);
+    g_in_front = true;
+    CHECK(show(&options, false) > 1.5f && g_asked == 1);
+    g_monitor.hdr = false; // DXVK without its setting
+    remake(640);
+    CHECK(show(&options, false) == 1.0f && strstr(stand_in_log_last(), "dxgi.enableHDR"));
+    g_monitor.hdr = true;
+    g_monitor.windows = WSMOD_HDR_SWITCH_UNKNOWN; // an older Windows: DXGI's word counts
+    remake(640);
+    CHECK(show(&options, false) > 1.5f && g_format == DXGI_FORMAT_R10G10B10A2_UNORM);
+    g_monitor.windows = WSMOD_HDR_SWITCH_ON;
+}
+
+/// The system is asked for its white once, and when the player comes back to the game, who may have
 /// changed it.
 static void test_white() {
     const WSModLightingOptions options = {.hdr_peak_nits = 480};
     remake(640);
-    g_white_asked = 0;
-    CHECK(fabsf(show(&options, false) - 2.0f) < 0.001f && g_look[0] == 240.0f && g_white_asked == 1);
-    g_white = 160.0f;
+    g_asked = 0;
+    CHECK(fabsf(show(&options, false) - 2.0f) < 0.001f && g_look.white_nits == 240.0f && g_asked == 1);
+    g_monitor.white_nits = 160.0f;
     Sleep(1100); // the monitor is looked at again
-    CHECK(fabsf(show(&options, false) - 2.0f) < 0.001f && g_white_asked == 1);
+    CHECK(fabsf(show(&options, false) - 2.0f) < 0.001f && g_asked == 1);
     g_in_front = false;
     (void)show(&options, false);
     g_in_front = true;
-    CHECK(fabsf(show(&options, false) - 3.0f) < 0.001f && g_white_asked == 2);
+    CHECK(fabsf(show(&options, false) - 3.0f) < 0.001f && g_asked == 2);
     g_monitor.hdr = false;
     Sleep(1100);
     CHECK(show(&options, false) == 1.0f);
     g_monitor.hdr = true;
+}
+
+/// Has the monitor be shown frames one way.
+///
+/// @param way  WSMOD_SHOWN_...
+static void set_monitor(const uint32_t way) {
+    g_monitor.hdr = way != WSMOD_SHOWN_SDR;
+    g_monitor.windows = WSMOD_HDR_SWITCH_OFF;
+    if (way == WSMOD_SHOWN_HDR10) {
+        g_monitor.windows = WSMOD_HDR_SWITCH_UNKNOWN;
+    }
+    else if (way == WSMOD_SHOWN_SCRGB) {
+        g_monitor.windows = WSMOD_HDR_SWITCH_ON;
+    }
+}
+
+/// From each way to each other while the game runs: what is checked of every frame holds (show), and the way is right.
+static void test_changes() {
+    const WSModLightingOptions options = {.hdr_peak_nits = 480};
+    for (uint32_t from = 0; from < WSMOD_SHOWN_WAYS; from++) {
+        for (uint32_t to = 0; to < WSMOD_SHOWN_WAYS; to++) {
+            set_monitor(from);
+            remake(640);
+            (void)show(&options, false);
+            CHECK(g_look.way == from);
+            set_monitor(to);
+            g_in_front = false; // the player leaves the game for the system's settings, and comes back
+            (void)show(&options, false);
+            g_in_front = true;
+            (void)show(&options, false);
+            CHECK(g_look.way == to);
+            CHECK(show(&options, true) == 1.0f && g_look.way == WSMOD_SHOWN_SDR);
+            (void)show(&options, false);
+            CHECK(g_look.way == to);
+        }
+    }
+    set_monitor(WSMOD_SHOWN_SCRGB);
 }
 
 /// A copy the game makes of its frame is made from one in the format it asked its swap chain for; another picture's is
@@ -446,6 +561,7 @@ int main() {
     g_context_methods.PSSetConstantBuffers = set_constants;
     g_context_methods.PSSetShader = set_shader;
     g_context_methods.OMSetBlendState = set_blend;
+    g_context_methods.Flush = flush;
     g_chain_methods.QueryInterface = query_chain;
     g_chain_methods.Release = (void*)release;
     g_chain_methods.GetBuffer = get_buffer;
@@ -462,8 +578,11 @@ int main() {
     test_taken_over();
     test_shown();
     test_refused();
+    test_switch();
     test_white();
+    test_changes();
     test_copied();
+    test_hdr_windows();
     wsmod_hdr_output_device_lost();
     remake(640);
     CHECK(picture()->format == DXGI_FORMAT_R8G8B8A8_UNORM && g_chain.references == 1);

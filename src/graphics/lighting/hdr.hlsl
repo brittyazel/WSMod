@@ -1,6 +1,6 @@
 // hdr.hlsl - the finished frame, from the picture the game drew into the swap chain (see hdr_output.h)
 //
-// Up to white the light is what the system would make of the game's picture without HDR. Past white it goes on, and
+// Up to white the light is what an ordinary monitor makes of the game's picture. Past white it goes on, and
 // comes to the brightest the monitor has without ever being cut off there.
 //
 // Compiled ahead of time into hdr_shaders.h by tools/build_shaders.py.
@@ -16,9 +16,9 @@ Texture2D<float4> picture : register(t0);
 
 // laid out as WSModHdrLook (hdr_look.h)
 cbuffer display : register(b0) {
-    float white_nits; // how bright white is; 0: no HDR, the picture is shown as it is
+    uint way; // WSMOD_SHOWN_...
+    float white_nits; // how bright white is, in HDR
     float room; // how far past white the monitor goes: its brightest in whites, less 1
-    uint curve; // WSMOD_HDR_CURVE_...
     float unused;
 };
 
@@ -46,8 +46,7 @@ static const float STEPS_WITHOUT = 255.0;
 // @param steps  The color, not below 0; past 1 the curve goes on.
 // @return Its light.
 float3 light_of(float3 steps) {
-    const float3 srgb = steps <= 0.04045 ? steps / 12.92 : pow((steps + 0.055) / 1.055, 2.4);
-    return curve == WSMOD_HDR_CURVE_SRGB ? srgb : pow(steps, WSMOD_PICTURE_POWER);
+    return pow(steps, WSMOD_PICTURE_POWER);
 }
 
 // light past white held below the brightest the monitor has, its hue kept
@@ -71,17 +70,28 @@ float3 held(float3 light) {
     return light * ((1 + shown) / brightest);
 }
 
-// The frame's pixel.
+// light as HDR10 has it: in BT.2020's colors and PQ's steps
+//
+// @param nits   The light, in BT.709's colors.
+// @param pixel  Where, for the grain that hides the steps.
+// @return The signal.
+float3 in_hdr10(float3 nits, float2 pixel) {
+    const float3 power = pow(mul(TO_2020, nits) / PQ_MOST, PQ_M1);
+    return pow((PQ_C1 + PQ_C2 * power) / (1 + PQ_C3 * power), PQ_M2) + grain(pixel) / STEPS;
+}
+
+// The frame's pixel. Both ways of HDR show the same light; they only write it down differently.
 //
 // @param position  The pixel.
 // @return It, as the swap chain's color space has it.
 float4 show_ps(float4 position : SV_Position) : SV_Target {
     const float3 drawn = max(picture.Load(int3(position.xy, 0)).rgb, 0);
-    [branch] if (white_nits <= 0) {
+    [branch] if (way == WSMOD_SHOWN_SDR) {
         return float4(min(drawn, 1) + grain(position.xy) / STEPS_WITHOUT, 1);
     }
-    const float3 light = mul(TO_2020, held(light_of(drawn))) * (white_nits / PQ_MOST);
-    const float3 power = pow(light, PQ_M1);
-    const float3 signal = pow((PQ_C1 + PQ_C2 * power) / (1 + PQ_C3 * power), PQ_M2);
-    return float4(signal + grain(position.xy) / STEPS, 1);
+    const float3 nits = held(light_of(drawn)) * white_nits;
+    [branch] if (way == WSMOD_SHOWN_SCRGB) {
+        return float4(nits / WSMOD_HDR_SCRGB_NITS, 1); // float has no steps to hide
+    }
+    return float4(in_hdr10(nits, position.xy), 1);
 }

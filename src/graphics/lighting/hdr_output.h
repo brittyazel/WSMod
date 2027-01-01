@@ -2,16 +2,14 @@
 //
 // The game draws its frame into the swap chain's buffer, 8 bits a color. This gives it a 16-bit float picture of ours
 // to draw into instead, which also holds what is past white, and has the swap chain made with 10 bits a color. Before a
-// frame is shown our shader (hdr.hlsl) draws the picture into the swap chain: as light in HDR10 on a monitor that is in
-// HDR, or else as it is. Both can change while the game runs, as only the swap chain's color space does.
+// frame is shown our shader (hdr.hlsl) draws the picture into the swap chain, in one of three ways: which one
+// hdr_look says, and hdr_swap_chain sets the swap chain up for it. That can change while the game runs.
 //
 // The renderer's object for the window holds the texture and the view the game draws into, made by FUN_14029dec0 (build
 // 16042) unless they are there already; so they are put there just before it runs, and the game releases them as its
 // own. FUN_1402ad410 copies from that texture into pictures of 8 bits, as for a screenshot: it is given one.
 //
-// HDR10 and not Windows' scRGB: DXVK takes scRGB on any monitor and then shows it far too bright, and of HDR10 alone it
-// says whether it can be shown. A game in exclusive full screen is left as it is: its swap chain is of the old kind,
-// which cannot show HDR.
+// A game in exclusive full screen is left as it is: its swap chain is of the old kind, which cannot show HDR.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

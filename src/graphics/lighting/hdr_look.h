@@ -1,4 +1,4 @@
-// hdr_look - how bright the finished frame is shown in HDR, from the settings and what is known of the monitor
+// hdr_look - which way the finished frame is shown, and how bright, from the settings and what is known of the monitor
 //
 // White is as bright as the system shows other programs' white, so that the game looks as it does without HDR, and what
 // is past white goes up to the brightest the monitor has. Windows says both. Under Wine white is not known, whichever
@@ -15,28 +15,42 @@
 
 #include <stdint.h>
 
+/// Whether HDR is on in Windows' display settings.
+typedef enum {
+    WSMOD_HDR_SWITCH_UNKNOWN, ///< It does not say: Wine, or an old Windows.
+    WSMOD_HDR_SWITCH_OFF,
+    WSMOD_HDR_SWITCH_ON,
+} WSModHdrSwitch;
+
 /// What is known of the monitor the game's window is on.
 typedef struct {
-    bool hdr; ///< It is in HDR.
     const void* monitor; ///< Which it is: only to compare.
     bool wine; ///< The system is Wine, not Windows.
-    float white_nits; ///< How bright the system shows other programs' white; 0: not known.
-    float peak_nits; ///< The brightest it says it can show; 0: not known.
+    bool hdr; ///< DXGI says that it is in HDR. DXVK's says so of every monitor if its own setting allows HDR.
+    WSModHdrSwitch windows; ///< What Windows itself says.
+    float white_nits; ///< How bright Windows shows other programs' white; 0: not known.
+    float peak_nits; ///< The brightest it can show; 0: not known.
 } WSModHdrDisplay;
 
-/// What the frame's shader is given: hdr.hlsl's constant buffer `display`.
+/// How frames are shown, and what their shader is given: hdr.hlsl's constant buffer `display`. All 0 is without HDR.
 typedef struct {
-    float white_nits; ///< How bright white is; 0: no HDR.
+    uint32_t way; ///< WSMOD_SHOWN_...
+    float white_nits; ///< How bright white is.
     float room; ///< How far past white the monitor goes, in whites.
-    uint32_t curve; ///< How a picture's steps become light (WSMOD_HDR_CURVE_...).
     float unused; ///< Constants come in rows of four.
 } WSModHdrLook;
 
-/// Call for how the frame is shown.
+/// Call for how frames are shown.
 ///
 /// @param display  The monitor.
 /// @param options  The settings.
-/// @return It; all 0 if the monitor is not in HDR.
+/// @return It.
 [[nodiscard]] WSModHdrLook wsmod_hdr_look(const WSModHdrDisplay* display, const WSModLightingOptions* options);
+
+/// Call for why a monitor is shown frames without HDR.
+///
+/// @param display  The monitor.
+/// @return It, for the log: whose setting it is.
+[[nodiscard]] const char* wsmod_hdr_why_without(const WSModHdrDisplay* display);
 
 #endif

@@ -1,6 +1,7 @@
 // hdr_display - whether the monitor the game's window is on is in HDR, and how bright it is
 //
-// Asked of DXGI, which DXVK answers too, so the same way on Windows and under Wine, whatever the desktop is.
+// Asked of DXGI, which DXVK answers too, so the same way on Windows and under Wine, whatever the desktop is; and on
+// Windows of Windows itself as well (hdr_windows), as DXVK does not know whether HDR is on there.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -16,15 +17,10 @@
 /// system, so not in every frame.
 ///
 /// @param window  The window.
-/// @return What is known but for how bright white is; all but `wine` 0 if nothing is.
-[[nodiscard]] WSModHdrDisplay wsmod_hdr_display_of(HWND window);
-
-/// Call to learn how bright the system shows other programs' white. Windows goes through all its monitors for it: only
-/// when it may be another.
-///
-/// @param monitor  The monitor, as wsmod_hdr_display_of gave it.
-/// @return It, in nits; 0 if the system does not say.
-[[nodiscard]] float wsmod_hdr_display_white(const void* monitor);
+/// @param last    What it gave before. What Windows itself says is then kept if the monitor is the same: it is slow to
+///                ask. nullptr: it may have changed, ask again.
+/// @return What is known.
+[[nodiscard]] WSModHdrDisplay wsmod_hdr_display_of(HWND window, const WSModHdrDisplay* last);
 
 /// Call to learn whether a window has the keyboard: a player who changes the system's settings leaves the game's.
 ///

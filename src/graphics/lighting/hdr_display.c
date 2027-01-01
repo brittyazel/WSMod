@@ -5,22 +5,17 @@
 
 #include "hdr_display.h"
 
+#include "hdr_windows.h"
+
 #include "../../platform/com.h"
 #include "../../platform/game/dxvk_load.h"
 
 #define COBJMACROS
 #include <dxgi1_6.h>
 
-#include <wchar.h>
-
 // user32's functions are looked up: the DLL itself asks for none of them, as it is loaded before the game's own
 typedef HMONITOR WINAPI MonitorOfWindow(HWND window, DWORD otherwise);
-typedef BOOL WINAPI MonitorInfo(HMONITOR monitor, LPMONITORINFO info);
 typedef HWND WINAPI WindowInFront();
-typedef LONG WINAPI DisplaySizes(UINT32 flags, UINT32* paths, UINT32* modes);
-typedef LONG WINAPI DisplayPaths(UINT32 flags, UINT32* path_count, DISPLAYCONFIG_PATH_INFO* paths, UINT32* mode_count,
-                                 DISPLAYCONFIG_MODE_INFO* modes, DISPLAYCONFIG_TOPOLOGY_ID* topology);
-typedef LONG WINAPI DisplayInfo(DISPLAYCONFIG_DEVICE_INFO_HEADER* request);
 typedef HRESULT WINAPI MakeFactory(REFIID id, void** factory);
 
 /// user32's functions; each nullptr if it is not there.
@@ -28,22 +23,9 @@ static struct {
     bool looked;
     bool wine; ///< ntdll has the function only Wine's has.
     MonitorOfWindow* monitor_of;
-    MonitorInfo* monitor_info;
     WindowInFront* in_front;
-    DisplaySizes* sizes;
-    DisplayPaths* paths;
-    DisplayInfo* info;
+    WSModHdrWindowsCalls windows;
 } g_system;
-
-/// The most monitors looked through for how bright white is.
-static constexpr UINT32 MOST_PATHS = 16;
-
-/// DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL's number and answer, which older headers do not have.
-static constexpr int GET_WHITE = 11;
-typedef struct {
-    DISPLAYCONFIG_DEVICE_INFO_HEADER header;
-    ULONG level; ///< 1000 is 80 nits.
-} WhiteLevel;
 
 static IDXGIFactory1* g_factory; ///< What the outputs are asked of, as long as it is current.
 
@@ -60,50 +42,11 @@ static void look_up() {
         return;
     }
     g_system.monitor_of = (MonitorOfWindow*)(void*)GetProcAddress(user32, "MonitorFromWindow");
-    g_system.monitor_info = (MonitorInfo*)(void*)GetProcAddress(user32, "GetMonitorInfoW");
+    g_system.windows.monitor_info = (MonitorInfo*)(void*)GetProcAddress(user32, "GetMonitorInfoW");
     g_system.in_front = (WindowInFront*)(void*)GetProcAddress(user32, "GetForegroundWindow");
-    g_system.sizes = (DisplaySizes*)(void*)GetProcAddress(user32, "GetDisplayConfigBufferSizes");
-    g_system.paths = (DisplayPaths*)(void*)GetProcAddress(user32, "QueryDisplayConfig");
-    g_system.info = (DisplayInfo*)(void*)GetProcAddress(user32, "DisplayConfigGetDeviceInfo");
-}
-
-/// The slider in Windows' display settings. Wine, and Windows before 1709, do not say.
-float wsmod_hdr_display_white(const void* monitor) {
-    look_up();
-    MONITORINFOEXW named = {};
-    named.cbSize = sizeof named;
-    if (!g_system.monitor_info || !g_system.sizes || !g_system.paths || !g_system.info ||
-        !g_system.monitor_info((HMONITOR)monitor, (LPMONITORINFO)&named)) {
-        return 0.0f;
-    }
-    UINT32 path_count = 0;
-    UINT32 mode_count = 0;
-    static DISPLAYCONFIG_PATH_INFO paths[MOST_PATHS]; // 3 KB with the modes: not for the game's stack
-    static DISPLAYCONFIG_MODE_INFO modes[MOST_PATHS * 2];
-    if (g_system.sizes(QDC_ONLY_ACTIVE_PATHS, &path_count, &mode_count) != ERROR_SUCCESS || path_count > MOST_PATHS ||
-        mode_count > MOST_PATHS * 2 ||
-        g_system.paths(QDC_ONLY_ACTIVE_PATHS, &path_count, paths, &mode_count, modes, nullptr) != ERROR_SUCCESS) {
-        return 0.0f;
-    }
-    for (UINT32 i = 0; i < path_count; i++) {
-        DISPLAYCONFIG_SOURCE_DEVICE_NAME source = {};
-        source.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
-        source.header.size = sizeof source;
-        source.header.adapterId = paths[i].sourceInfo.adapterId;
-        source.header.id = paths[i].sourceInfo.id;
-        if (g_system.info(&source.header) != ERROR_SUCCESS || wcscmp(source.viewGdiDeviceName, named.szDevice) != 0) {
-            continue;
-        }
-        WhiteLevel white = {};
-        white.header.type = (DISPLAYCONFIG_DEVICE_INFO_TYPE)GET_WHITE;
-        white.header.size = sizeof white;
-        white.header.adapterId = paths[i].targetInfo.adapterId;
-        white.header.id = paths[i].targetInfo.id;
-        if (g_system.info(&white.header) == ERROR_SUCCESS) {
-            return (float)white.level * 80.0f / 1000.0f;
-        }
-    }
-    return 0.0f;
+    g_system.windows.sizes = (DisplaySizes*)(void*)GetProcAddress(user32, "GetDisplayConfigBufferSizes");
+    g_system.windows.paths = (DisplayPaths*)(void*)GetProcAddress(user32, "QueryDisplayConfig");
+    g_system.windows.info = (DisplayInfo*)(void*)GetProcAddress(user32, "DisplayConfigGetDeviceInfo");
 }
 
 /// Makes the factory, or another when the monitors have changed: an old one goes on telling what was.
@@ -141,24 +84,45 @@ static bool output_is(IDXGIOutput* output, HMONITOR monitor, WSModHdrDisplay* di
     return found;
 }
 
-/// Through every adapter's outputs: on a laptop the monitor may be on another than the game draws with.
-WSModHdrDisplay wsmod_hdr_display_of(HWND window) {
-    look_up();
-    WSModHdrDisplay display = {.wine = g_system.wine};
-    const HMONITOR monitor = g_system.monitor_of ? g_system.monitor_of(window, MONITOR_DEFAULTTONEAREST) : nullptr;
-    if (!monitor || !have_factory()) {
-        return display;
+/// Asks DXGI about a monitor. Through every adapter's outputs: on a laptop it may be on another than the game draws
+/// with.
+///
+/// @param monitor  The monitor.
+/// @param display  Receives what DXGI says.
+static void ask_dxgi(const HMONITOR monitor, WSModHdrDisplay* display) {
+    if (!have_factory()) {
+        return;
     }
-    display.monitor = monitor;
     bool found = false;
     IDXGIAdapter1* adapter = nullptr;
     for (UINT i = 0; !found && SUCCEEDED(IDXGIFactory1_EnumAdapters1(g_factory, i, &adapter)); i++) {
         IDXGIOutput* output = nullptr;
         for (UINT k = 0; !found && SUCCEEDED(IDXGIAdapter1_EnumOutputs(adapter, k, &output)); k++) {
-            found = output_is(output, monitor, &display);
+            found = output_is(output, monitor, display);
             WSMOD_RELEASE_CLEAR(output);
         }
         WSMOD_RELEASE_CLEAR(adapter);
+    }
+}
+
+/// DXGI each time, Windows itself only if it may say something else.
+WSModHdrDisplay wsmod_hdr_display_of(HWND window, const WSModHdrDisplay* last) {
+    look_up();
+    WSModHdrDisplay display = {.wine = g_system.wine};
+    const HMONITOR monitor = g_system.monitor_of ? g_system.monitor_of(window, MONITOR_DEFAULTTONEAREST) : nullptr;
+    if (!monitor) {
+        return display;
+    }
+    display.monitor = monitor;
+    ask_dxgi(monitor, &display);
+    if (last && last->monitor == display.monitor && last->hdr == display.hdr) {
+        display.windows = last->windows;
+        display.white_nits = last->white_nits;
+    }
+    else if (!display.wine) {
+        const WSModHdrWindows says = wsmod_hdr_windows_ask(&g_system.windows, monitor);
+        display.windows = says.hdr;
+        display.white_nits = says.white_nits;
     }
     return display;
 }

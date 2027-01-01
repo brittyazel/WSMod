@@ -9,6 +9,8 @@
 #include "hdr_display.h"
 #include "hdr_look.h"
 #include "hdr_shaders.h"
+#include "hdr_sizes.h"
+#include "hdr_swap_chain.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/constants.h"
@@ -78,8 +80,8 @@ static ID3D11DeviceContext1* g_context1;
 static struct {
     WSModD3D11Fullscreen fullscreen;
     ID3D11PixelShader* show;
-    ID3D11Buffer* look; ///< A WSModHdrLook, for the monitor,
-    ID3D11Buffer* plain; ///< and for a picture without HDR.
+    ID3D11Buffer* look; ///< g_look, for the monitor.
+    ID3D11Buffer* plain; ///< And one without HDR, for the game's own copies of the frame.
 } g_objects;
 
 /// The window whose frames go through a picture of ours. Kept to compare, not with references, but for the view.
@@ -95,12 +97,11 @@ static struct {
 } g_shown;
 
 static WSModHdrDisplay g_display; ///< The monitor, when it was last looked at.
-static WSModHdrLook g_look; ///< What frames are shown with now.
+static WSModHdrLook g_look; ///< How frames are shown now: the swap chain and the shader's constants are set up for it.
+static bool g_settled; ///< They are.
+static bool g_refused[WSMOD_SHOWN_WAYS]; ///< The ways this swap chain could not be shown.
 static uint64_t g_looked_ms;
 static bool g_in_front;
-static bool g_hdr; ///< The swap chain's color space is HDR10's.
-static bool g_settled; ///< That and g_look are what this swap chain has.
-static bool g_refused; ///< HDR10 was refused for it.
 static DWORD g_thread; ///< The one that renders.
 /// What the game had its swap chain made with: what it copies its frame into has that format.
 static DXGI_FORMAT g_games_format;
@@ -156,9 +157,8 @@ static ID3D11Texture2D* make_picture(const UINT width, const UINT height, ID3D11
 /// @param swap_chain  Its swap chain, whose buffers nothing uses.
 static void take_over(uint8_t* window, IDXGISwapChain* swap_chain) {
     drop_shown();
-    g_hdr = false;
     g_settled = false;
-    g_refused = false;
+    memset(g_refused, 0, sizeof g_refused);
     DXGI_SWAP_CHAIN_DESC desc;
     if (FAILED(IDXGISwapChain_GetDesc(swap_chain, &desc))) {
         return;
@@ -167,12 +167,12 @@ static void take_over(uint8_t* window, IDXGISwapChain* swap_chain) {
         wsmod_log("lighting: no HDR in exclusive full screen: play in a window or borderless for it");
         return;
     }
-    if (desc.BufferDesc.Format != DXGI_FORMAT_R10G10B10A2_UNORM) { // else it was resized as it was: with our format
+    if (!wsmod_hdr_format_is_ours(desc.BufferDesc.Format)) { // else it was resized as it was: with our format
         g_games_format = desc.BufferDesc.Format;
     }
     const UINT width = desc.BufferDesc.Width;
     const UINT height = desc.BufferDesc.Height;
-    HRESULT hr = IDXGISwapChain_ResizeBuffers(swap_chain, 0, width, height, DXGI_FORMAT_R10G10B10A2_UNORM, desc.Flags);
+    HRESULT hr = wsmod_hdr_swap_chain_fit(swap_chain, WSMOD_SHOWN_SDR);
     if (FAILED(hr)) {
         wsmod_log("lighting: no HDR: the swap chain cannot have 10 bits a color (0x%08lx)", (unsigned long)hr);
         return;
@@ -192,7 +192,6 @@ static void take_over(uint8_t* window, IDXGISwapChain* swap_chain) {
     g_shown.window = desc.OutputWindow;
     g_shown.width = width;
     g_shown.height = height;
-    g_looked_ms = 0; // look at the monitor before the next frame
     wsmod_log("lighting: the game draws its frame into a 16-bit float picture, %ux%u", width, height);
 }
 
@@ -274,109 +273,94 @@ static void copy_picture_detour(uint64_t* copier, const uint32_t from, int32_t* 
     set_pointer_at(window, WSMOD_WINDOW_PICTURE, g_shown.picture);
 }
 
-/// Tells the system how bright frames can be, so that it need not hold them down further.
-///
-/// @param swap_chain  The swap chain.
-/// @param peak_nits   The brightest.
-static void say_brightest(IDXGISwapChain4* swap_chain, const float peak_nits) {
-    DXGI_HDR_METADATA_HDR10 about = {
-            // BT.709's colors and D65's white, in steps of 0.00002
-            .RedPrimary = {32000, 16500}, .GreenPrimary = {15000, 30000}, .BluePrimary = {7500, 3000},
-            .WhitePoint = {15635, 16450}, .MaxMasteringLuminance = (UINT)peak_nits, .MinMasteringLuminance = 1,
-            .MaxContentLightLevel = (UINT16)peak_nits, .MaxFrameAverageLightLevel = 0,
-        };
-    (void)IDXGISwapChain4_SetHDRMetaData(swap_chain, DXGI_HDR_METADATA_TYPE_HDR10, sizeof about, &about);
-}
-
-/// Has the swap chain take HDR10, or what it took before.
-///
-/// @param hdr   Which.
-/// @param look  How frames are shown, for HDR.
-/// @return False if it cannot.
-static bool set_space(const bool hdr, const WSModHdrLook* look) {
-    const DXGI_COLOR_SPACE_TYPE space = hdr
-                                            ? DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020
-                                            : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
-    IDXGISwapChain4* swap_chain = nullptr;
-    if (FAILED(IDXGISwapChain_QueryInterface(g_shown.swap_chain, &WSMOD_IID_DXGI_SWAP_CHAIN4, (void**)&swap_chain))) {
-        return false; // before Windows 10 1703
-    }
-    UINT support = 0;
-    const bool set = SUCCEEDED(IDXGISwapChain4_CheckColorSpaceSupport(swap_chain, space, &support)) &&
-        (support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT) != 0 &&
-        SUCCEEDED(IDXGISwapChain4_SetColorSpace1(swap_chain, space));
-    if (set && hdr) {
-        say_brightest(swap_chain, look->white_nits * (look->room + 1.0f));
-    }
-    else if (set) {
-        (void)IDXGISwapChain4_SetHDRMetaData(swap_chain, DXGI_HDR_METADATA_TYPE_NONE, 0, nullptr);
-    }
-    WSMOD_RELEASE(swap_chain);
-    return set;
-}
-
 /// Looks at the monitor now and then, and when the player comes back to the game, who may have changed the system's
 /// settings meanwhile.
-///
-/// @param ask_white  How bright the system's white is matters.
-static void look_at_display(const bool ask_white) {
+static void look_at_display() {
     const uint64_t now_ms = GetTickCount64();
     const bool in_front = wsmod_hdr_display_in_front(g_shown.window);
     const bool came_back = in_front && !g_in_front;
     g_in_front = in_front;
-    if (g_looked_ms != 0 && !came_back && now_ms - g_looked_ms < LOOK_INTERVAL_MS) {
+    if (g_settled && !came_back && now_ms - g_looked_ms < LOOK_INTERVAL_MS) {
         return;
     }
     g_looked_ms = now_ms;
-    WSModHdrDisplay display = wsmod_hdr_display_of(g_shown.window);
-    if (ask_white && display.hdr) {
-        const bool another = came_back || !g_display.hdr || display.monitor != g_display.monitor || !g_settled;
-        display.white_nits = another ? wsmod_hdr_display_white(display.monitor) : g_display.white_nits;
-    }
-    if (display.hdr != g_display.hdr) {
-        g_refused = false;
+    const bool may_differ = came_back || !g_settled;
+    const WSModHdrDisplay display = wsmod_hdr_display_of(g_shown.window, may_differ ? nullptr : &g_display);
+    if (display.hdr != g_display.hdr || display.windows != g_display.windows || display.monitor != g_display.monitor) {
+        memset(g_refused, 0, sizeof g_refused); // what could not be had may be now
     }
     g_display = display;
 }
 
-/// Settles how the next frame is shown: the swap chain's color space and the shader's constants.
+/// The next way down from one that cannot be had: HDR10 for 16-bit float, and then none.
+///
+/// @param look  How frames were to be shown; changed.
+static void step_down(WSModHdrLook* look) {
+    look->way--;
+    if (look->way == WSMOD_SHOWN_SDR) {
+        const WSModHdrLook without = {};
+        *look = without;
+    }
+}
+
+/// Logs how frames are shown from now on.
+///
+/// @param options  The settings.
+/// @param off      The off switch is there.
+static void log_look(const WSModLightingOptions* options, const bool off) {
+    if (g_look.way == WSMOD_SHOWN_SDR) {
+        const char* why = wsmod_hdr_why_without(&g_display);
+        if (off) {
+            why = "switched off";
+        }
+        else if (g_refused[WSMOD_SHOWN_HDR10]) {
+            why = "it cannot be shown";
+        }
+        wsmod_log("lighting: frames are shown without HDR (%s)", why);
+        return;
+    }
+    const char* whose = g_display.white_nits > 0.0f ? "the system's" : "the standard's";
+    if (options->hdr_paper_white_nits > 0) {
+        whose = "set";
+    }
+    wsmod_log("lighting: frames are shown in HDR (%s): white %.0f nits (%s), up to %.0f nits (the monitor says %.0f), "
+              "%s", wsmod_hdr_way_name(g_look.way), (double)g_look.white_nits, whose,
+              (double)(g_look.white_nits * (g_look.room + 1.0f)), (double)g_display.peak_nits,
+              g_display.wine ? "Wine" : "Windows");
+}
+
+/// Settles how the next frame is shown: the swap chain and the shader's constants.
 ///
 /// @param options  The settings.
 /// @param off      Without HDR.
 static void settle(const WSModLightingOptions* options, const bool off) {
-    look_at_display(options->hdr_paper_white_nits == 0);
+    look_at_display();
     WSModHdrLook look = {};
-    if (!off && !g_refused) {
+    if (!off) {
         look = wsmod_hdr_look(&g_display, options);
     }
-    bool hdr = look.white_nits > 0.0f;
+    while (look.way != WSMOD_SHOWN_SDR && g_refused[look.way]) {
+        step_down(&look);
+    }
     if (g_settled && memcmp(&look, &g_look, sizeof look) == 0) {
         return;
     }
-    if (!set_space(hdr, &look) && hdr) {
-        g_refused = true;
-        wsmod_log("lighting: no HDR: the monitor is said to be in HDR, but the swap chain cannot show HDR10");
-        const WSModHdrLook without = {};
-        look = without;
-        hdr = false;
-        (void)set_space(false, &look); // the one it had may be HDR10's
+    ID3D11DeviceContext_Flush(g_context); // our views of the buffers are gone only then, and their format may change
+    while (!wsmod_hdr_swap_chain_use(g_shown.swap_chain, &look, g_display.wine)) {
+        if (look.way == WSMOD_SHOWN_SDR) {
+            return; // it keeps the buffers it has: they are shown as before, and this is tried again
+        }
+        wsmod_log("lighting: the monitor is said to be in HDR, but the swap chain cannot show it (%s)",
+                  wsmod_hdr_way_name(look.way));
+        g_refused[look.way] = true;
+        step_down(&look);
     }
     if (!wsmod_d3d11_constants_write(g_context, g_objects.look, &look, sizeof look)) {
         return;
     }
-    g_hdr = hdr;
     g_look = look;
     g_settled = true;
-    if (!hdr) {
-        wsmod_log("lighting: frames are shown without HDR (%s)",
-                  off ? "switched off" : "the monitor is not in HDR, or it cannot be shown");
-        return;
-    }
-    wsmod_log("lighting: frames are shown in HDR10: white %.0f nits (%s), up to %.0f nits (the monitor says %.0f), "
-              "%s", (double)look.white_nits,
-              options->hdr_paper_white_nits > 0 ? "set" : g_display.white_nits > 0.0f ? "the system's" : "the standard's",
-              (double)(look.white_nits * (look.room + 1.0f)), (double)g_display.peak_nits,
-              g_display.wine ? "Wine" : "Windows");
+    log_look(options, off);
 }
 
 /// Our picture into the swap chain's buffer, whose view is not kept: the game resizes the buffers.
@@ -393,7 +377,7 @@ void wsmod_hdr_output_show(IDXGISwapChain* swap_chain, const WSModLightingOption
     ID3D11RenderTargetView* target = nullptr;
     if (SUCCEEDED(IDXGISwapChain_GetBuffer(swap_chain, 0, &WSMOD_IID_ID3D11_TEXTURE2D, (void**)&buffer)) &&
         SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, (ID3D11Resource*)buffer, nullptr, &target))) {
-        draw(target, g_hdr ? g_objects.look : g_objects.plain);
+        draw(target, g_objects.look);
     }
     WSMOD_RELEASE(target);
     WSMOD_RELEASE(buffer);
@@ -401,7 +385,7 @@ void wsmod_hdr_output_show(IDXGISwapChain* swap_chain, const WSModLightingOption
 
 /// As the last frame was.
 float wsmod_hdr_output_brightest() {
-    return g_shown.swap_chain && g_hdr ? g_look.room + 1.0f : 1.0f;
+    return g_shown.swap_chain && g_settled ? g_look.room + 1.0f : 1.0f;
 }
 
 /// Makes the objects; without one of them nothing is taken over.
@@ -425,7 +409,7 @@ void wsmod_hdr_output_device_made(ID3D11Device* device, ID3D11DeviceContext* imm
 /// The window's object is made anew with the device; the picture was the old one's.
 void wsmod_hdr_output_device_lost() {
     g_device = nullptr;
-    g_hdr = false;
+    g_settled = false;
     drop_shown();
 }
 

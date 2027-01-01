@@ -16,7 +16,9 @@
 #pragma GCC diagnostic ignored "-Wunused-const-variable"
 #include "graphics/cmaa2/cmaa2_shaders.h"
 #include "graphics/godrays/godrays_shaders.h"
+#include "graphics/lighting/hdr_look.h"
 #include "graphics/lighting/hdr_shaders.h"
+#include "graphics/lighting/hdr_sizes.h"
 #include "graphics/lighting/lighting_shaders.h"
 #include "graphics/lod/lod_shaders.h"
 #include "graphics/ssao/ssao_shaders.h"
@@ -455,14 +457,31 @@ static void picture([[maybe_unused]] const float at[3], [[maybe_unused]] const b
 /// @return So bright.
 static float nits(const float drawn, const float white, const float room) {
     g_drawn = drawn;
-    const float display[4] = {white, room};
+    const WSModHdrLook display = {.way = WSMOD_SHOWN_HDR10, .white_nits = white, .room = room};
     const ShaderRunSetup setup = {
-            .buffers[0] = display, .buffer_rows[0] = 1, .textures[0] = picture, .sizes[0] = {4.0f, 4.0f},
+            .buffers[0] = (const float*)&display, .buffer_rows[0] = 1, .textures[0] = picture, .sizes[0] = {4.0f, 4.0f},
         };
     ShaderRunResult result;
     RUN(hdr_show_ps, &setup, &result);
     const float root = powf(result.out[0][0], 1.0f / 78.84375f); // PQ, turned around
     return 10000.0f * powf(fmaxf(root - 0.8359375f, 0.0f) / (18.8515625f - 18.6875f * root), 1.0f / 0.1593017578125f);
+}
+
+/// The same in scRGB: 1 is 80 nits.
+///
+/// @param drawn  It, in the picture's steps.
+/// @param white  How bright white is.
+/// @param room   How far past that the monitor goes.
+/// @return So bright.
+static float nits_in_scrgb(const float drawn, const float white, const float room) {
+    g_drawn = drawn;
+    const WSModHdrLook display = {.way = WSMOD_SHOWN_SCRGB, .white_nits = white, .room = room};
+    const ShaderRunSetup setup = {
+            .buffers[0] = (const float*)&display, .buffer_rows[0] = 1, .textures[0] = picture, .sizes[0] = {4.0f, 4.0f},
+        };
+    ShaderRunResult result;
+    RUN(hdr_show_ps, &setup, &result);
+    return result.out[0][0] * 80.0f;
 }
 
 /// White is as bright as it is set, half a picture's step as the system shows it, and the brightest light stays below the
@@ -472,6 +491,12 @@ static void test_nits() {
     CHECK(near(nits(0.5f, 203.0f, 1.2167f), 203.0f * powf(0.5f, 2.2f), 1.5f));
     const float most = nits(8.0f, 203.0f, 1.2167f);
     CHECK(most > 430.0f && most < 456.0f);
+    static const float DRAWN[] = {0.2f, 0.5f, 1.0f, 1.4f, 8.0f}; // as bright in either format
+    for (size_t i = 0; i < sizeof DRAWN / sizeof DRAWN[0]; i++) {
+        const float light = nits(DRAWN[i], 203.0f, 1.2167f);
+        CHECK(near(nits_in_scrgb(DRAWN[i], 203.0f, 1.2167f), light, 1.0f + light * 0.02f));
+    }
+    CHECK(nits_in_scrgb(0.0f, 203.0f, 1.2167f) == 0.0f);
 }
 
 /// Runs every test.
