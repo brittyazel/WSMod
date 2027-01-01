@@ -65,19 +65,22 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
 ///
 /// @param context  The immediate context.
 /// @param size     Receives its width and height.
+/// @param steps    Receives how many steps a color has in what is drawn into, if that is 8 bits; 0: more.
 /// @return The picture, with a reference for the caller; nullptr if the draw is left alone.
-static ID3D11ShaderResourceView* screens_picture(ID3D11DeviceContext* context, UINT size[2]) {
+static ID3D11ShaderResourceView* screens_picture(ID3D11DeviceContext* context, UINT size[2], UINT* steps) {
     ID3D11ShaderResourceView* picture = nullptr;
     ID3D11RenderTargetView* target = nullptr;
     ID3D11DeviceContext_PSGetShaderResources(context, 0, 1, &picture);
     ID3D11DeviceContext_OMGetRenderTargets(context, 1, &target, nullptr);
-    UINT target_width;
-    UINT target_height;
     wsmod_d3d11_view_size((ID3D11View*)picture, &size[0], &size[1]);
-    wsmod_d3d11_view_size((ID3D11View*)target, &target_width, &target_height);
+    D3D11_TEXTURE2D_DESC into = {};
+    ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)target, &into);
+    WSMOD_RELEASE(texture);
+    const bool eight_bits = into.Format == DXGI_FORMAT_R8G8B8A8_UNORM || into.Format == DXGI_FORMAT_B8G8R8A8_UNORM;
+    *steps = eight_bits ? 255 : 0;
     WSMOD_RELEASE(target);
-    if (!wsmod_cmaa2_is_screens(size[0], size[1], g_screen_width, g_screen_height) || size[0] != target_width ||
-        size[1] != target_height) {
+    if (!wsmod_cmaa2_is_screens(size[0], size[1], g_screen_width, g_screen_height) || size[0] != into.Width ||
+        size[1] != into.Height) {
         WSMOD_RELEASE_CLEAR(picture);
     }
     return picture;
@@ -153,7 +156,8 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
         return nullptr;
     }
     UINT size[2];
-    ID3D11ShaderResourceView* picture = screens_picture(context, size);
+    UINT steps;
+    ID3D11ShaderResourceView* picture = screens_picture(context, size, &steps);
     if (!picture) {
         return nullptr;
     }
@@ -162,7 +166,8 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
         g_brightest = brightest;
         g_kept_last = false;
     }
-    const bool worked_out = wsmod_cmaa2_passes_work_out(context, picture, size[0], size[1], brightest);
+    const bool worked_out = wsmod_cmaa2_passes_work_out(context, picture, size[0], size[1], brightest,
+                                                        steps);
     ID3D11ShaderResourceView* mixed = worked_out ? mixed_with_last(context, picture, size) : nullptr;
     WSMOD_RELEASE(picture);
     if (!worked_out) {

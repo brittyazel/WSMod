@@ -27,9 +27,11 @@ void wsmod_cmaa2_passes_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 /// @param width    Its width, in pixels.
 /// @param height   Its height.
 /// @param brightest  How bright the monitor shows it, white being 1 (game/picture_range); 1: it ends at white.
+/// @param steps      How many steps a color has in what the result is drawn into, if they are so few that they
+///                   show; 0: more.
 /// @return False if something could not be made (logged once).
 [[nodiscard]] bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* context, ID3D11ShaderResourceView* picture,
-                                               UINT width, UINT height, float brightest);
+                                               UINT width, UINT height, float brightest, UINT steps);
 
 /// Call after that to get at it.
 ///

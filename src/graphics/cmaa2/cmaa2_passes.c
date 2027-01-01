@@ -69,6 +69,7 @@ static struct {
 } g_sized;
 
 static float g_brightest; ///< What g_objects.fold is for; 0: nothing yet.
+static UINT g_steps; ///< The same.
 static ID3D11ShaderResourceView* g_was_bound; ///< At RESULT_SLOT, with a reference, during the game's draw.
 
 /// Makes one of the pixel shaders.
@@ -334,22 +335,24 @@ static void run_all(ID3D11DeviceContext* context) {
 ///
 /// @param context    The immediate context.
 /// @param brightest  How bright the monitor is, white being 1.
-static void bind_fold(ID3D11DeviceContext* context, const float brightest) {
-    if (brightest != g_brightest) {
-        const WSModFold fold = wsmod_fold_for(brightest);
+static void bind_fold(ID3D11DeviceContext* context, const float brightest, const UINT steps) {
+    if (brightest != g_brightest || steps != g_steps) {
+        WSModFold fold = wsmod_fold_for(brightest);
+        fold.grain = steps > 0 ? 1.0f / (float)steps : 0.0f;
         ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource*)g_objects.fold, 0, nullptr, &fold, 0, 0);
         g_brightest = brightest;
+        g_steps = steps;
     }
     ID3D11DeviceContext_PSSetConstantBuffers(context, FOLD_SLOT, 1, &g_objects.fold);
 }
 
 /// The picture into the copy, then CMAA2 on that.
 bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* context, ID3D11ShaderResourceView* picture, const UINT width,
-                                 const UINT height, const float brightest) {
+                                 const UINT height, const float brightest, const UINT steps) {
     if (!g_device || !make_objects() || !make_sized(width, height)) {
         return false;
     }
-    bind_fold(context, brightest);
+    bind_fold(context, brightest, steps);
     WSModD3D11PassState state;
     wsmod_d3d11_pass_state_save(context, g_context1, &TAKE_SLOTS, &state);
     wsmod_d3d11_fullscreen_bind(context, &g_objects.fullscreen, width, height);

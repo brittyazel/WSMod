@@ -11,6 +11,7 @@ cbuffer fold : register(b11) {
     float fold_slope;
     float fold_from;
     float fold_to;
+    float grain_step; // a step of what the result is drawn into; 0: no grain
 };
 
 // The room past what is folded in proportion, and the bend that leaves no kink there.

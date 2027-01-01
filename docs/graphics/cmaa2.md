@@ -86,6 +86,14 @@ More than half near by is hardly calmer, and blurs.
 The last frame is not used after one that was not mixed, as in a loading screen, nor when the camera leapt more than
 25 m. Without the depth each frame stays by itself, and what stands out is softened by FXAA's own rule instead.
 
+## Fewer bands
+
+Without HDR the game's draw writes into 8 bits a color, and a slow change of color, as in a sky, showed an edge at each
+step. As the picture is finer than that up to there (with `lighting`), the draw adds less than a step of noise, another
+amount in each pixel (`d3d11/grain.hlsl`): a pixel between two steps falls on the one or the other, and from afar the change
+is smooth. In a captured sky the widest steps went from 57 pixels to 12. It takes no pass of its own. In HDR `lighting`
+does the same as it makes the finished frame.
+
 ## What it does
 
 Measured on screenshots moved by parts of a pixel, against the same with 16 times the pixels:

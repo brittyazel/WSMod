@@ -8,6 +8,7 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
+#include "../../platform/d3d11/grain.hlsl"
 #include "../../platform/game/picture_light.h"
 #include "hdr_sizes.h"
 
@@ -36,8 +37,9 @@ static const float PQ_C1 = 0.8359375;
 static const float PQ_C2 = 18.8515625;
 static const float PQ_C3 = 18.6875;
 
-// the steps of a 10-bit buffer
+// the steps of the buffer, which has 10 bits a color. Without HDR what comes after it may have 8: a monitor, or a copy
 static const float STEPS = 1023.0;
+static const float STEPS_WITHOUT = 255.0;
 
 // the light of a picture's steps, 1 being white
 //
@@ -69,14 +71,6 @@ float3 held(float3 light) {
     return light * ((1 + shown) / brightest);
 }
 
-// less than a step up or down, another for each pixel: a slow change of color shows no edges between steps
-//
-// @param at  The pixel.
-// @return -0.5 to 0.5 of a step.
-float grain(float2 at) {
-    return (frac(52.9829189 * frac(dot(at, float2(0.06711056, 0.00583715)))) - 0.5) / STEPS;
-}
-
 // The frame's pixel.
 //
 // @param position  The pixel.
@@ -84,10 +78,10 @@ float grain(float2 at) {
 float4 show_ps(float4 position : SV_Position) : SV_Target {
     const float3 drawn = max(picture.Load(int3(position.xy, 0)).rgb, 0);
     [branch] if (white_nits <= 0) {
-        return float4(min(drawn, 1) + grain(position.xy), 1);
+        return float4(min(drawn, 1) + grain(position.xy) / STEPS_WITHOUT, 1);
     }
     const float3 light = mul(TO_2020, held(light_of(drawn))) * (white_nits / PQ_MOST);
     const float3 power = pow(light, PQ_M1);
     const float3 signal = pow((PQ_C1 + PQ_C2 * power) / (1 + PQ_C3 * power), PQ_M2);
-    return float4(signal + grain(position.xy), 1);
+    return float4(signal + grain(position.xy) / STEPS, 1);
 }

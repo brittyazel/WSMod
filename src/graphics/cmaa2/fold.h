@@ -19,14 +19,14 @@ typedef struct {
     /// The brightest color kept. What is brighter is this bright: the monitor shows no difference, and the steps lie so
     /// far apart up there that the sun, 4 to 8 times white, had patches that came and went.
     float to;
-    float unused; ///< Constants come in rows of four.
+    float grain; ///< A step of what the result is drawn into, for the grain that hides steps; 0: it has enough.
 } WSModFold;
 
 /// Call to learn how a picture is folded.
 ///
 /// @param brightest  The brightest light the monitor is given, white being 1 (game/picture_range); 1 for a
 ///                   picture that ends there.
-/// @return It.
+/// @return It; without grain.
 [[nodiscard]] WSModFold wsmod_fold_for(float brightest);
 
 #endif

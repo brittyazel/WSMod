@@ -17,6 +17,7 @@
 
 #include "../../../libs/cmaa2/CMAA2.hlsl"
 #include "fold.hlsl"
+#include "../../platform/d3d11/grain.hlsl"
 
 Texture2D g_result : register(t10); // out of the way of what the game binds for its FXAA
 
@@ -35,7 +36,8 @@ float4 take_ps(float4 position : SV_Position) : SV_Target {
 // @return Its color and alpha.
 float4 give_ps(float4 position : SV_Position) : SV_Target {
     const int3 at = int3(position.xy, 0);
-    return float4(unfolded(g_result.Load(at).rgb), g_inoutColorReadonly.Load(at).a);
+    return float4(unfolded(g_result.Load(at).rgb) + grain(position.xy) * grain_step,
+                  g_inoutColorReadonly.Load(at).a);
 }
 
 static const float3 BRIGHT = float3(0.299, 0.587, 0.114);
@@ -74,5 +76,5 @@ float3 softened(int3 at) {
 float4 give_soft_ps(float4 position : SV_Position) : SV_Target {
     const int3 at = int3(position.xy, 0);
     const float4 drawn = g_inoutColorReadonly.Load(at);
-    return float4(unfolded(softened(at) + between_steps(drawn.rgb)), drawn.a);
+    return float4(unfolded(softened(at) + between_steps(drawn.rgb)) + grain(position.xy) * grain_step, drawn.a);
 }

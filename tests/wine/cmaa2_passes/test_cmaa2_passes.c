@@ -161,6 +161,7 @@ static HRESULT STDMETHODCALLTYPE create_buffer([[maybe_unused]] ID3D11Device* de
 }
 
 static WSModFold g_fold; ///< What was written of how the picture is folded,
+static UINT g_steps; ///< How many steps what is drawn into has.
 static int g_folds; ///< how often,
 static int g_fold_bound; ///< and how often it was bound.
 
@@ -426,7 +427,7 @@ static const char* frame(const UINT height, const float brightest) {
 
     ID3D11DeviceContext* context = (ID3D11DeviceContext*)&g_context;
     const bool worked_out = wsmod_cmaa2_passes_work_out(context, (ID3D11ShaderResourceView*)picture, WIDTH, height,
-                                                        brightest);
+                                                        brightest, g_steps);
     CHECK(g_compute_shader == &games[2] && g_compute_texture == &games[3]);
     for (UINT i = 0; i < UAV_COUNT; i++) {
         CHECK(g_uavs[i] == (i == 2 ? &games[3] : nullptr));
@@ -488,6 +489,12 @@ int main() {
     CHECK(g_folds == 2 && fabsf(g_fold.slope - wsmod_fold_for(2.25f).slope) < 0.0001f && g_fold_bound == 1);
     CHECK(strcmp(frame(HEIGHT, 2.25f), "failed") != 0 && g_folds == 2); // written again for another monitor only
     CHECK(strcmp(frame(HEIGHT, 5.0f), "failed") != 0 && g_folds == 3 && g_fold.slope < 0.5f && g_fold_bound == 3);
+    // into 8 bits with grain, else without
+    CHECK(g_fold.grain == 0.0f);
+    g_steps = 255;
+    CHECK(strcmp(frame(HEIGHT, 5.0f), "failed") != 0 && g_folds == 4 && fabsf(g_fold.grain - 1.0f / 255.0f) < 1e-6f);
+    g_steps = 0;
+    CHECK(strcmp(frame(HEIGHT, 5.0f), "failed") != 0 && g_folds == 5 && g_fold.grain == 0.0f);
     CHECK(g_thing_count == made); // nothing is made anew for the next frame
 
     // another size: all that depends on it is made anew, and as much is alive as before; 32 bits for the edges where
