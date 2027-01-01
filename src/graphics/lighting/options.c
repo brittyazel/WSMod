@@ -5,6 +5,7 @@
 
 #include "options.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -35,8 +36,8 @@ static const LookValue LOOK[] = {
         {FIELD(lamp_least_percent), 0, 400, 25},
         {FIELD(lamp_reach_percent), 100, 200, 115},
         {FIELD(bloom_limit_percent), 100, 400, 200},
-        {FIELD(hdr_paper_white_nits), 0, 1000, 200},
-        {FIELD(hdr_peak_nits), 0, 10000, 450},
+        {FIELD(hdr_paper_white_nits), 0, 1000, 0},
+        {FIELD(hdr_peak_nits), 0, 10000, 0},
         {FIELD(hdr_expand_percent), 100, 500, 160},
         {FIELD(hdr_expand_from_percent), 0, 95, 60},
     };
@@ -49,6 +50,11 @@ static constexpr size_t MAX_TUNE_TEXT = 2048;
 
 // brighter than any 16-bit float: no limit
 static constexpr float NO_LIMIT = 65536.0f;
+
+/// How much of the way from white to the brightest the monitor has the world's white is raised in HDR, up to
+/// hdr_expand_percent. The rest is the sun's: with paper white near the peak clouds came as near to it as the sun. It is
+/// what 160% was where that was chosen, with white at 200 nits and the peak at 450.
+static constexpr float WHITE_OF_THE_WAY = 0.48f;
 
 /// Reads the values debug_tune's file has over what is there.
 ///
@@ -173,7 +179,7 @@ WSModSkiesLook wsmod_lighting_skies(const WSModLightingOptions* options) {
 
 /// Percentages become shares of white.
 WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, const bool original,
-                                                const float day, const bool hdr) {
+                                                const float day, const float brightest) {
     WSModLightingConstants constants = {
             .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f,
         };
@@ -181,8 +187,9 @@ WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* opti
         return constants;
     }
     constants.light_limit = NO_LIMIT;
-    constants.hdr = hdr ? 1.0f : 0.0f;
-    constants.expand = (float)options->hdr_expand_percent / 100.0f;
+    constants.hdr = brightest > 1.0f ? 1.0f : 0.0f;
+    const float with_room = 1.0f + (brightest - 1.0f) * WHITE_OF_THE_WAY;
+    constants.expand = fminf((float)options->hdr_expand_percent / 100.0f, with_room);
     constants.expand_from = (float)options->hdr_expand_from_percent / 100.0f;
     constants.bloom_limit = (float)options->bloom_limit_percent / 100.0f;
     const float by_day = (float)options->sky_brightness_percent / 100.0f;

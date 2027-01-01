@@ -100,7 +100,9 @@ With `hdr = yes` the finished frame can go past white too (`hdr_output`):
 - **The last color pass** gives back what it cuts off at white, each channel its own: a day's sky is up to a quarter past
   white all over, and that is the shading of its clouds. What is far brighter goes to white and gets its brightness alone:
   in its own color the sun was a dull yellow.
-- **Bright colors below white are raised too**, white to 1.6 times its light, those up to 60% of white not at all:
+- **Bright colors below white are raised too**, white to 1.6 times its light, those up to 60% of white not at all. With
+  less room between paper white and the peak it is less, 48% of the way at most, so that the sun still stands out from
+  the clouds. Why raise them:
   with only what is past white shown brighter (often under 1% of the screen), HDR could not be told from without in the
   game. It goes by how bright a color is to the eye: by its brightest channel, orange ground was raised as white clouds
   are, and looked blown out. The interface is drawn after this and keeps its brightness.

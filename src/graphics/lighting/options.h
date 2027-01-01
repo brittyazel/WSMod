@@ -18,6 +18,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/// The peak of a usual HDR monitor, in nits: what auto takes where it is not known.
+constexpr uint32_t WSMOD_HDR_USUAL_PEAK_NITS = 450;
+
 /// The keys of the [lighting] section, ending with a nullptr.
 extern const char* const WSMOD_LIGHTING_KEYS[];
 
@@ -38,7 +41,7 @@ typedef struct {
     uint32_t bloom_limit_percent; ///< The brightest light the bloom is given.
     uint32_t hdr_paper_white_nits; ///< How bright white is on an HDR monitor; 0: as the system shows other programs'.
     uint32_t hdr_peak_nits; ///< The brightest the monitor is given; 0: what it says it can.
-    uint32_t hdr_expand_percent; ///< How bright the world's white is there, of the interface's; 100: as bright.
+    uint32_t hdr_expand_percent; ///< How bright the world's white is there at most, of the interface's.
     uint32_t hdr_expand_from_percent; ///< How bright a color must be to be shown brighter for that, of white.
     bool hdr; ///< Show light past white on an HDR monitor.
     bool debug_tune; ///< Read other values for the light from wsmod\lighting_tune.txt while the game runs.
@@ -73,12 +76,14 @@ typedef struct {
     "hdr = no\n" \
     "# Paper white: how bright plain white is then, and with it the whole picture and the interface, in nits (80 to\n" \
     "# 1000). Raise it in a bright room, lower it in a dark one: text should be easy to read and not glare. The nearer\n" \
-    "# it is to the peak, the less the sun and lights stand out. auto = as the system shows other programs' white.\n" \
-    "hdr_paper_white_nits = 200\n" \
+    "# it is to the peak, the less the sun and lights stand out. auto = as bright as other programs' white, 203 where\n" \
+    "# the system does not say.\n" \
+    "hdr_paper_white_nits = auto\n" \
     "# Peak: the brightest your monitor can show, in nits (100 to 10000); its maker or a review says it. Too high, and\n" \
     "# the sun and bright clouds lose their detail; too low, and they are dull. Many OLED monitors have 400 to 450 in\n" \
-    "# one of their HDR modes and 1000 in another. auto = what the monitor says, 1000 at most; some say it wrong.\n" \
-    "hdr_peak_nits = 450\n"
+    "# one of their HDR modes and 1000 in another. auto = what the monitor says, 1000 at most, and 450 where that\n" \
+    "# is not known, as mostly on Linux. Some monitors say it wrong: set it then.\n" \
+    "hdr_peak_nits = auto\n"
 
 /// The section of diagnostics.ini: the debugging key.
 #define WSMOD_LIGHTING_DIAGNOSTICS_SETTINGS \
@@ -127,12 +132,13 @@ void wsmod_lighting_options_say(const WSModLightingOptions* options, char* text,
 
 /// Call for what the shaders are given.
 ///
-/// @param options   The settings.
-/// @param original  Give the game's own picture instead: light, bloom, and colors cut off at white, whatever is set.
-/// @param day       How much of a day it is, 0 to 1: a night's sky stays as bright as it is.
-/// @param hdr       Keep how bright light past white is, for an HDR monitor; not with `original`.
+/// @param options    The settings.
+/// @param original   Give the game's own picture instead: light, bloom, and colors cut off at white, whatever is set.
+/// @param day        How much of a day it is, 0 to 1: a night's sky stays as bright as it is.
+/// @param brightest  The brightest light the monitor is given, white being 1. The picture goes past white if that is
+///                   more, but not with `original`.
 /// @return The constants.
 [[nodiscard]] WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, bool original,
-                                                              float day, bool hdr);
+                                                              float day, float brightest);
 
 #endif

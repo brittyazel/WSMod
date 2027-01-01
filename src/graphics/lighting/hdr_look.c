@@ -7,10 +7,14 @@
 
 #include "hdr_sizes.h"
 
+#include <math.h>
+
 /// White where the system does not say.
 static constexpr float STANDARD_WHITE_NITS = 203.0f;
 /// The brightest a monitor is given unless it is set: many say more than they can show, and light is made for no more.
 static constexpr float MOST_NITS = 1000.0f;
+/// What DXVK says of an HDR monitor whose own data it cannot read, as under Wine, which does not hand that on.
+static constexpr float DXVK_UNKNOWN_NITS = 1499.0f;
 
 /// A setting goes before what the system says.
 WSModHdrLook wsmod_hdr_look(const WSModHdrDisplay* display, const WSModLightingOptions* options) {
@@ -22,7 +26,10 @@ WSModHdrLook wsmod_hdr_look(const WSModHdrDisplay* display, const WSModLightingO
     if (options->hdr_paper_white_nits > 0) {
         look.white_nits = (float)options->hdr_paper_white_nits;
     }
-    float peak = display->peak_nits > 0.0f && display->peak_nits < MOST_NITS ? display->peak_nits : MOST_NITS;
+    float peak = (float)WSMOD_HDR_USUAL_PEAK_NITS;
+    if (display->peak_nits > 0.0f && display->peak_nits != DXVK_UNKNOWN_NITS) {
+        peak = fminf(display->peak_nits, MOST_NITS);
+    }
     if (options->hdr_peak_nits > 0) {
         peak = (float)options->hdr_peak_nits;
     }

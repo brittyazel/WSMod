@@ -97,8 +97,8 @@ static ID3D11Buffer* make_constants(ID3D11Device* device, const WSModLightingCon
 
 /// Without the constants no shader is made: they would read a limit of 0 and leave everything black.
 void wsmod_game_passes_device_made(ID3D11Device* device, const WSModLightingOptions* options) {
-    g_constants = wsmod_lighting_constants(options, false, 0.0f, false);
-    const WSModLightingConstants original = wsmod_lighting_constants(options, true, 0.0f, false);
+    g_constants = wsmod_lighting_constants(options, false, 0.0f, 1.0f);
+    const WSModLightingConstants original = wsmod_lighting_constants(options, true, 0.0f, 1.0f);
     g_settings = make_constants(device, &g_constants);
     g_original = make_constants(device, &original);
     if (!g_settings || !g_original) {
@@ -117,8 +117,8 @@ void wsmod_game_passes_device_made(ID3D11Device* device, const WSModLightingOpti
 
 /// Written only when they are others than before.
 void wsmod_game_passes_set(ID3D11DeviceContext* context, const WSModLightingOptions* options, const float day,
-                           const bool hdr) {
-    const WSModLightingConstants constants = wsmod_lighting_constants(options, false, day, hdr);
+                           const float brightest) {
+    const WSModLightingConstants constants = wsmod_lighting_constants(options, false, day, brightest);
     if (!g_settings || memcmp(&constants, &g_constants, sizeof constants) == 0) {
         return;
     }

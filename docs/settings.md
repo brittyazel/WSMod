@@ -201,19 +201,20 @@ It uses more video memory (about 60 MB at 3440x1440) and some GPU time.
 
 **HDR** (`hdr`, off by default, experimental): on an HDR monitor, what is brighter than white (the sun, glints, lit
 screens) is shown brighter than white, and everything in finer steps, so slow changes of color show fewer bands. White
-things in the world, such as clouds, are shown up to 1.6 times as bright as without HDR. Darker tones, strong colors
+things in the world, such as clouds, are shown up to 1.6 times as bright as without HDR, less if paper white is near the
+peak. Darker tones, strong colors
 such as orange ground, and the interface stay as they are, or nearly.
 
 - Turn HDR on in the system first. On Linux the game must run on Wine's Wayland driver, with DXVK's HDR allowed
   (`DXVK_HDR=1`; Bottles and Proton have a setting for each), on a desktop that can show HDR.
 - Play in a window or borderless: the game's exclusive full screen cannot show HDR.
-- `hdr_paper_white_nits` (200) is how bright plain white is, and with it the whole picture and the interface. Raise it in a
+- `hdr_paper_white_nits` (`auto`) is how bright plain white is, and with it the whole picture and the interface. Raise it in a
   bright room and lower it in a dark one. The nearer it is to the peak, the less the sun and lights stand out. `auto`
   takes what Windows shows other programs' white with, and 203 nits under Wine, the standard's: then the game is as
   bright as without HDR.
-- `hdr_peak_nits` (450) is the brightest your monitor can show; its maker or a review says it. Too high, and the sun and
+- `hdr_peak_nits` (`auto`) is the brightest your monitor can show; its maker or a review says it. Too high, and the sun and
   bright clouds lose their detail; too low, and they are dull. `auto` takes what the monitor says, 1000 nits at most, but
-  some say nothing or too much.
+  some say too much. Where it is not known, as mostly under Wine, `auto` is 450.
 - `wsmod.log` says whether frames are shown in HDR10, or why not. Where they cannot be, the game looks as without it.
 - To compare, put an empty file named `lighting_hdr_off` in the `wsmod` folder while playing.
 
