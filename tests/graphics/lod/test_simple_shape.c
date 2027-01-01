@@ -20,6 +20,7 @@ static uint16_t g_indices[ROWS * COLUMNS * 6];
 static uint8_t g_red[SIDE * SIDE * 4];
 static uint8_t g_blue[SIDE * SIDE * 4];
 static uint8_t* g_textures[1][WSMOD_MODEL_LAYERS] = {{g_red, g_blue}};
+static uint8_t* g_no_glows[1][WSMOD_MODEL_LAYERS];
 static WSModSimpleShape g_simple;
 static WSModSimpleShape g_fine[WSMOD_FINE_PARTS];
 
@@ -109,7 +110,7 @@ static void test_ball(const bool facing_in) {
     if (facing_in) {
         turn_over(&ball);
     }
-    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, 1, &g_simple));
+    CHECK(wsmod_simple_shape_make(&ball, g_textures, g_no_glows, SIDE, 1, &g_simple));
     const uint32_t left = triangles_left();
     CHECK(left > 80 && left <= WSMOD_SIMPLE_TRIANGLES);
     double inside = 0.0;
@@ -140,7 +141,7 @@ static void test_ball(const bool facing_in) {
 static void test_fine() {
     const WSModModelShape ball = make_ball();
     static WSModSimpleShape fine[4];
-    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, 4, fine));
+    CHECK(wsmod_simple_shape_make(&ball, g_textures, g_no_glows, SIDE, 4, fine));
     size_t left = 0;
     for (size_t i = 0; i < 4 * WSMOD_SIMPLE_TRIANGLES * 3; i++) {
         const float* place = fine[i / (WSMOD_SIMPLE_TRIANGLES * 3)].corners[i % (WSMOD_SIMPLE_TRIANGLES * 3)].place;
@@ -163,11 +164,11 @@ static void test_two_sides() {
         memcpy(&both[2 * i], two, sizeof two);
     }
     static WSModSimpleShape one_sided;
-    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, 1, &one_sided));
+    CHECK(wsmod_simple_shape_make(&ball, g_textures, g_no_glows, SIDE, 1, &one_sided));
     ball.indices = both;
     ball.index_count *= 2;
     ball.parts[0].count = ball.index_count;
-    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, 1, &g_simple));
+    CHECK(wsmod_simple_shape_make(&ball, g_textures, g_no_glows, SIDE, 1, &g_simple));
     for (size_t i = 0; i < WSMOD_SIMPLE_TRIANGLES * 3; i++) {
         CHECK(g_simple.corners[i].two_sided == 1.0f || i >= triangles_left() * 3);
         g_simple.corners[i].two_sided = 0.0f;
@@ -188,7 +189,7 @@ static void test_simple_already() {
     WSModModelShape shape = make_grid(1, 1);
     shape.high = 3.0f;
     shape.wide = sqrtf(80.0f);
-    CHECK(wsmod_simple_shape_make(&shape, g_textures, SIDE, 1, &g_simple));
+    CHECK(wsmod_simple_shape_make(&shape, g_textures, g_no_glows, SIDE, 1, &g_simple));
     CHECK(triangles_left() == 2 && g_simple.corners[1].place[0] == 8.0f);
     CHECK(near(g_simple.corners[0].color[1], 0.5f, 0.01f));
 }
@@ -209,7 +210,7 @@ static void test_outline() {
     shape.low = -3.0f;
     shape.high = 3.0f;
     shape.wide = 20.0f;
-    CHECK(wsmod_simple_shape_make(&shape, g_textures, SIDE, 1, &g_simple));
+    CHECK(wsmod_simple_shape_make(&shape, g_textures, g_no_glows, SIDE, 1, &g_simple));
     float most[2] = {};
     for (size_t i = 0; i < WSMOD_SIMPLE_TRIANGLES * 3; i++) {
         most[0] = fmaxf(most[0], fabsf(g_simple.corners[i].place[0]));
@@ -255,13 +256,13 @@ static void test_refused() {
             .points = g_points, .indices = g_indices, .point_count = 750, .index_count = 750, .part_count = 1,
             .parts = {{.count = 750}}, .high = 0.1f, .wide = 26.0f,
         };
-    CHECK(!wsmod_simple_shape_make(&thin, g_textures, SIDE, 1, &g_simple));
+    CHECK(!wsmod_simple_shape_make(&thin, g_textures, g_no_glows, SIDE, 1, &g_simple));
     CHECK(wsmod_simple_shape_fewest(&thin, 1, WSMOD_FINE_PARTS) == WSMOD_FINE_PARTS); // there is room for all pieces
     CHECK(wsmod_simple_shape_fewest(&thin, 1, 2) == 0);
     WSModModelShape ball = make_ball();
     CHECK(wsmod_simple_shape_fewest(&ball, 1, WSMOD_FINE_PARTS) == 1);
     ball.parts[0].layers[0].holes = true;
-    CHECK(!wsmod_simple_shape_make(&ball, g_textures, SIDE, 1, &g_simple));
+    CHECK(!wsmod_simple_shape_make(&ball, g_textures, g_no_glows, SIDE, 1, &g_simple));
     CHECK(wsmod_simple_shape_fewest(&ball, 1, WSMOD_FINE_PARTS) == 0);
 }
 
@@ -297,7 +298,7 @@ static void test_some_two_sides() {
     ball.indices = some;
     ball.index_count = count;
     ball.parts[0].count = count;
-    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, WSMOD_FINE_PARTS, g_fine));
+    CHECK(wsmod_simple_shape_make(&ball, g_textures, g_no_glows, SIDE, WSMOD_FINE_PARTS, g_fine));
     size_t shows = 0;
     for (size_t i = 0; i < WSMOD_FINE_PARTS * WSMOD_SIMPLE_TRIANGLES; i++) {
         const WSModSimpleCorner* corners = &g_fine[i / WSMOD_SIMPLE_TRIANGLES].corners[i % WSMOD_SIMPLE_TRIANGLES * 3];
@@ -343,7 +344,7 @@ static void test_small_triangles() {
             .points = g_points, .indices = g_indices, .point_count = (small + 2) * 3,
             .index_count = (small + 2) * 3, .part_count = 1, .parts = {{.count = (small + 2) * 3}}, .wide = 112.0f,
         };
-    CHECK(wsmod_simple_shape_make(&shape, &none, SIDE, 1, &g_simple));
+    CHECK(wsmod_simple_shape_make(&shape, &none, g_no_glows, SIDE, 1, &g_simple));
     size_t found = 0;
     for (size_t i = 0; i < (small + 2) * 3; i++) {
         const WSModSimpleCorner* corner = &g_simple.corners[i];
@@ -353,6 +354,64 @@ static void test_small_triangles() {
         }
     }
     CHECK(found == small + 1);
+}
+
+/// Takes what a corner glows apart, as lod.hlsl does.
+///
+/// @param corner  The corner.
+/// @param glow    Receives it.
+static void glow_of(const WSModSimpleCorner* corner, float glow[3]) {
+    uint32_t packed = (uint32_t)corner->glow;
+    for (size_t i = 3; i-- > 0;) {
+        const float root = (float)(packed & 255) / 255.0f;
+        glow[i] = root * root * 4.0f;
+        packed >>= 8;
+    }
+}
+
+/// The ball's lower half glows as far as each thing that can say so does: its share of the blue is not lit any more, and
+/// shines in the layer's glow color. The red half stays as it was.
+static void test_glow() {
+    static uint8_t second[SIDE * SIDE * 4];
+    static uint8_t* const glows[1][WSMOD_MODEL_LAYERS] = {{nullptr, second}};
+    for (size_t i = 0; i < SIDE * SIDE; i++) {
+        second[i * 4] = 255; // red: all of it
+        second[i * 4 + 2] = 51; // blue: a fifth
+        g_blue[i * 4 + 3] = 102; // the texture's own last channel: two fifths
+    }
+    const struct {
+        WSModGlowFrom from;
+        float strength;
+        float share;
+    } cases[] = {
+            {WSMOD_GLOW_EVEN, 0.5f, 0.5f}, {WSMOD_GLOW_ALPHA, 1.0f, 0.4f}, {WSMOD_GLOW_NOT_ALPHA, 1.0f, 0.6f},
+            {WSMOD_GLOW_BLUE, 1.0f, 0.2f}, {WSMOD_GLOW_NOT_BLUE, 0.5f, 0.4f}, {WSMOD_GLOW_RED, 1.0f, 1.0f},
+            {WSMOD_GLOW_NOT_RED, 1.0f, 0.0f}, {WSMOD_GLOW_RED, 3.0f, 1.0f}, {WSMOD_GLOW_RED, 0.0f, 0.0f},
+        };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        WSModModelShape ball = make_ball();
+        WSModModelLayer* blue = &ball.parts[0].layers[1];
+        blue->glow_from = cases[i].from;
+        blue->glow = cases[i].strength;
+        blue->glow_color[0] = 9.0f; // there is no red in it
+        blue->glow_color[2] = 2.0f;
+        CHECK(wsmod_simple_shape_make(&ball, g_textures, glows, SIDE, 1, &g_simple));
+        size_t low = 0;
+        for (size_t k = 0; k < WSMOD_SIMPLE_TRIANGLES * 3; k++) {
+            const WSModSimpleCorner* corner = &g_simple.corners[k];
+            float glow[3];
+            glow_of(corner, glow);
+            if (corner->place[1] < -5.0f) {
+                CHECK(near(corner->color[2], 1.0f - cases[i].share, 0.01f));
+                CHECK(near(glow[2], 2.0f * cases[i].share, 0.03f) && glow[0] == 0.0f);
+                low++;
+            }
+            else if (corner->place[1] > 5.0f) {
+                CHECK(corner->glow == 0.0f && near(corner->color[0], 1.0f, 0.01f));
+            }
+        }
+        CHECK(low > 20);
+    }
 }
 
 /// A flight of boards that hang together by their ends: with few triangles most of them are gone, though it is as long
@@ -379,7 +438,7 @@ static void test_boards() {
             .points = g_points, .indices = g_indices, .point_count = boards * 4, .index_count = boards * 6,
             .part_count = 1, .parts = {{.count = boards * 6}}, .high = 0.5f, .wide = 199.8f,
         };
-    CHECK(wsmod_simple_shape_make(&flight, g_textures, SIDE, 1, &g_simple)); // it can be
+    CHECK(wsmod_simple_shape_make(&flight, g_textures, g_no_glows, SIDE, 1, &g_simple)); // it can be
     CHECK(wsmod_simple_shape_fewest(&flight, 1, WSMOD_FINE_PARTS) == WSMOD_FINE_PARTS);
     CHECK(wsmod_simple_shape_fewest(&flight, 1, 1) == 1); // if there is nothing better
 }
@@ -402,5 +461,6 @@ int main() {
     test_some_two_sides();
     test_small_triangles();
     test_boards();
+    test_glow();
     return check_report();
 }

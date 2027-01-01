@@ -65,6 +65,25 @@ static void make_file(const bool floats, const bool colors) {
     put(layers + 0x128 + 8, &holes, sizeof holes);
     const uint32_t shine = 5; // the first part's: no holes either
     put(layers + 8, &shine, sizeof shine);
+    // the leaf glows where the red of another texture says so, in a color that changes; the bark over it by a half
+    constexpr int16_t second = 0;
+    constexpr uint32_t from_red = 5;
+    constexpr uint32_t keys = 2;
+    constexpr uint32_t one = 1;
+    constexpr uint64_t colors_at = 0x20;
+    constexpr uint64_t half_at = 0x10;
+    constexpr float half = 0.5f;
+    static const float glow_colors[2][4] = {{2.0f, 0.0f, 0.0f, 1.0f}, {4.0f, 2.0f, 0.0f, 1.0f}};
+    const size_t leaf = layers + 0x128;
+    const size_t lists = (leaf + 3 * 0x128 + 15) / 16 * 16;
+    put(leaf + 0x02, &second, sizeof second);
+    put(leaf + 0x10, &from_red, sizeof from_red);
+    put(leaf + 0x108, &keys, sizeof keys);
+    put(leaf + 0x108 + 0x10, &colors_at, sizeof colors_at);
+    put(lists + colors_at, glow_colors, sizeof glow_colors);
+    put(leaf + 0x128 + 0x60, &one, sizeof one);
+    put(leaf + 0x128 + 0x60 + 0x10, &half_at, sizeof half_at);
+    put(lists + half_at, &half, sizeof half);
     // the geometry
     put_list(0x250, 1, 0x800);
     const size_t geometry = HEAD + 0x800;
@@ -147,6 +166,12 @@ static void test_shape() {
         CHECK(named(shape.parts[1].layers[0].file, u"Leaf") && shape.parts[1].layers[0].holes);
         CHECK(named(shape.parts[1].layers[1].file, u"Bark") && !shape.parts[1].layers[1].holes);
         CHECK(shape.parts[1].layers[2].file[0] == 0);
+        const WSModModelLayer* leaf = &shape.parts[1].layers[0];
+        CHECK(leaf->glow_from == WSMOD_GLOW_RED && leaf->glow == 1.0f && named(leaf->glow_file, u"Bark"));
+        CHECK(leaf->glow_color[0] == 3.0f && leaf->glow_color[1] == 1.0f && leaf->glow_color[2] == 0.0f);
+        CHECK(shape.parts[1].layers[1].glow_from == WSMOD_GLOW_EVEN && shape.parts[1].layers[1].glow == 0.5f &&
+            shape.parts[1].layers[1].glow_color[1] == 1.0f);
+        CHECK(shape.parts[0].layers[0].glow == 0.0f);
         CHECK(shape.low == -0.5f && shape.high == 8.0f && shape.wide == 5.0f);
         wsmod_model_shape_free(&shape);
     }

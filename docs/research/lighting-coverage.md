@@ -11,7 +11,7 @@ since, and what was only read, says so.
 | Where | What | Ours |
 |---|---|---|
 | G-buffer 1, color | its color | `terrain_detail` adds grain to the land's |
-| G-buffer 1, alpha | how much of that is its own glow | `lighting`: brighter in HDR, halos; `ssao` leaves it alone. **Not on far things** (1) |
+| G-buffer 1, alpha | how much of that is its own glow | `lighting`: brighter in HDR, halos; `ssao` leaves it alone. Far off only on what is solid (1) |
 | G-buffer 2, x, y, z | two rows of the material table, and the mix of them | kept; far things are all lit as the middle one of the 69 |
 | G-buffer 2, alpha | how strong its highlights and reflections are | kept; **far things have none** (4) |
 | G-buffer 3, x, y | the way it faces | read |
@@ -37,18 +37,18 @@ bends what it reflects. WSMod does not touch it.
 
 ## Left out
 
-1. **Far things do not glow.** A model's material says how much of each layer is glow. `lod` reads the texture and not
-   that, so lit windows and lamps on far buildings are as dark as their walls at night, and light up where the detailed
-   world starts. The far land leaves it out too. How many things it is was not counted, nor looked for in the game.
-2. **Far things have no cloud shadows.** The sun's light is multiplied by 1 - 0.6 * the cloud over a place. The 0.6 is one
-   number for the whole game (`0xc56280`), and a switch of the scene's, which is on (read in the running game). The cloud is the
-   alpha of the sky's cube picture. Under thick cloud the detailed world's sun is down to 40%, and the land behind it is
-   in full sun. `godrays` do not know of clouds either. And the game casts these shadows along its one fixed way, 45
-   degrees up, which is not where `skybox` has the sun (read).
+1. **Far things do not glow.** A model's material says how much of each layer is glow. `lod` read the texture and not
+   that, so lit windows and lamps on far buildings were as dark as their walls at night. Fixed on 2026-12-31 for what
+   is solid ([lod.md](../graphics/lod.md)). Left: the pictures of trees and plants, and the far land.
+2. **Far things have no cloud shadows.** The sun's light is multiplied by 1 - 0.6 * the cloud over a place. The 0.6 is
+   one number for the whole game (`0xc56280`), and a switch of the scene's, which is on (read in the running game). The
+   cloud is the alpha of the sky's cube picture. Under thick cloud the detailed world's sun is down to 40%, and the
+   land behind it is in full sun. `godrays` do not know of clouds either. And the game casts these shadows along its
+   one fixed way, 45 degrees up, which is not where `skybox` has the sun (read).
 3. **See-through things keep the game's light.** Glass, particles, and ribbons get the same block of numbers, but each
-   from a function of its own (`FUN_1403283c0`, `FUN_140315e90`, `FUN_140323d50`, `FUN_1402d8010`), and `lighting` changes
-   only what `FUN_14025e8c0` writes. By day that is hardly a difference. At night they are lit by a brighter and bluer sky
-   than what is around them: in a quarter of the zones with a night by 1.5 times or more.
+   from a function of its own (`FUN_1403283c0`, `FUN_140315e90`, `FUN_140323d50`, `FUN_1402d8010`), and `lighting`
+   changes only what `FUN_14025e8c0` writes. By day that is hardly a difference. At night they are lit by a brighter
+   and bluer sky than what is around them: in a quarter of the zones with a night by 1.5 times or more.
 4. **Far things do not shine**: no highlights and no reflections. Hardly seen at that distance; not measured.
 
 ## Where it moves away from the game's look
@@ -70,7 +70,8 @@ Worked out from the sky files for level ground, in the 98 skies that have a day 
 | The sky | goes around; the night is from 18:00 to 6:00 in place of 22:00 to 2:00 | yes |
 | Dim places that always look the same | they were taken for night; fixed, see below | no |
 
-**Dim places.** A sky with no day of its own was judged by how bright it is, and a dark one was treated as a night. Of 658
-such skies, dungeons', ships', and housing plots' among them, half had their shade at 76% of the game's or less. That counts
-rooms and places marked as indoors too, which this never touched. Fixed on 2026-12-31: a night is told by the hour alone
-(`wsmod_world_skies_night`). Open ground in them is as bright as the game has it now, and the shade at 99% in the middle one.
+**Dim places.** A sky with no day of its own was judged by how bright it is, and a dark one was treated as a night. Of
+658 such skies, dungeons', ships', and housing plots' among them, half had their shade at 76% of the game's or less.
+That counts rooms and places marked as indoors too, which this never touched. Fixed on 2026-12-31: a night is told by
+the hour alone (`wsmod_world_skies_night`). Open ground in them is as bright as the game has it now, and the shade at
+99% in the middle one.

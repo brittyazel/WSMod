@@ -81,6 +81,11 @@ still at the last one: `turn` counts the kinds that had it, and what was begun f
   came through it.
 - Parts whose material is laid over what is behind it (its way of drawing, at `+0x14` of its record, is above 2: lights,
   webs) are left out. A layer's alpha is only holes if its record says so at `+0x08` (5: it is not).
+- **What glows by itself** keeps its light in the solid forms. A layer's record says what tells how much of it glows
+  (`+0x10`): a strength alone (`+0x60`), its texture's last channel, or the red or the blue of its second texture, the
+  one with the way the surface faces; and in what color (`+0x108`). 63% of the buildings have such a layer and about
+  half of what else was built: windows, strips, lanterns. Each corner of a simple shape has its share of it, so it is a
+  soft patch of light and no window. The pictures of trees and plants have none.
 - The points of a model with a skeleton are stored as they were fastened to its bones. `model_pose` puts them where the
   bones are at rest, if that fills the box in the file's head better. **A model that is far larger than that box was not
   understood and has no stand-in**: one such had left pieces of 250 m in the sky.

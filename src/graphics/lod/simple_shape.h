@@ -17,9 +17,9 @@ typedef struct {
     float place[3]; ///< In meters; the second is up.
     float two_sided; ///< 1: the model shows both sides of the surface; 0: only that which faces out.
     float normal[3]; ///< Which way the surface faces there; 1 long.
+    float glow; ///< What it glows by itself, packed (WSMOD_CORNER_GLOW_MOST); 0: nothing.
+    float color[3]; ///< Red, green, and blue of what the light falls on.
     float unused_too;
-    float color[3]; ///< Red, green, and blue.
-    float unused_as_well;
 } WSModSimpleCorner;
 
 static_assert(sizeof(WSModSimpleCorner) == WSMOD_SIMPLE_ROWS * 4 * sizeof(float));
@@ -37,12 +37,13 @@ typedef uint8_t* const WSModPartTextures[WSMOD_MODEL_LAYERS];
 ///
 /// @param shape     The model's shape.
 /// @param textures  Its textures: one of these for each part.
+/// @param glows     Those that say how much of its layers glows, in the same way.
 /// @param side      How many pixels they have in each direction, a power of 2.
 /// @param parts     Of how many: it has WSMOD_SIMPLE_TRIANGLES for each.
 /// @param out       Receives them.
 /// @return False if there is no memory for it, or it cannot be made that simple without losing much of its size.
-[[nodiscard]] bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* textures, uint32_t side,
-                                           size_t parts, WSModSimpleShape* out);
+[[nodiscard]] bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* textures,
+                                           WSModPartTextures* glows, uint32_t side, size_t parts, WSModSimpleShape* out);
 
 /// Call to learn, without its textures, of how few simple shapes a model can be made. One that is sheets with holes
 /// cannot, and one of many thin pieces only of several, if at all.

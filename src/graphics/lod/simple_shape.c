@@ -34,6 +34,7 @@ typedef struct {
     Planes planes; ///< Of the triangles it had.
     float place[3];
     float color[3]; ///< Times weight.
+    float glow[3]; ///< The same.
     float weight;
     int32_t first; ///< The first of the corners that lie on it: three for each triangle.
     uint32_t changes; ///< Counts them: what was worked out before the last is out of date.
@@ -270,22 +271,76 @@ static void consider(Work* work, const int32_t from, const int32_t into) {
     }
 }
 
-/// Looks a color up in the textures of a part, mixed as its points say.
+/// What a model's colors are taken from.
+typedef struct {
+    WSModPartTextures* textures; ///< One of these for each part.
+    WSModPartTextures* glows; ///< The same, for what says how much glows.
+    uint32_t side; ///< How many pixels each has in each direction.
+} Pictures;
+
+/// How much of a layer glows at a pixel.
 ///
-/// @param textures  The part's.
-/// @param side      How many pixels each has in each direction.
+/// @param layer   The layer.
+/// @param pixel   Its texture's there; nullptr: it has none.
+/// @param second  That of the texture that says it; nullptr: none does.
+/// @return 0 to 1.
+static float glow_at(const WSModModelLayer* layer, const uint8_t* pixel, const uint8_t* second) {
+    if (!(layer->glow > 0.0f)) {
+        return 0.0f;
+    }
+    float share = 0.0f;
+    switch (layer->glow_from) {
+    case WSMOD_GLOW_EVEN:
+        share = 1.0f;
+        break;
+    case WSMOD_GLOW_ALPHA:
+        share = pixel ? (float)pixel[3] / 255.0f : 0.0f;
+        break;
+    case WSMOD_GLOW_NOT_ALPHA:
+        share = pixel ? 1.0f - (float)pixel[3] / 255.0f : 0.0f;
+        break;
+    case WSMOD_GLOW_BLUE:
+        share = second ? (float)second[2] / 255.0f : 0.0f;
+        break;
+    case WSMOD_GLOW_NOT_BLUE:
+        share = second ? 1.0f - (float)second[2] / 255.0f : 0.0f;
+        break;
+    case WSMOD_GLOW_RED:
+        share = second ? (float)second[0] / 255.0f : 0.0f;
+        break;
+    case WSMOD_GLOW_NOT_RED:
+        share = second ? 1.0f - (float)second[0] / 255.0f : 0.0f;
+        break;
+    }
+    return wsmod_smaller(share * layer->glow, 1.0f);
+}
+
+/// Looks a color up in the textures of a part, mixed as its points say: what of it the light falls on, and what glows.
+///
+/// @param pictures  The model's.
+/// @param number    The part's.
+/// @param layers    The part's layers.
 /// @param picture   Where on them.
 /// @param shares    How much there is of each.
-/// @param color     Receives it.
-static void look_up(WSModPartTextures textures, const uint32_t side, const float picture[2],
-                    const float shares[WSMOD_MODEL_LAYERS], float color[3]) {
+/// @param color     Receives the one.
+/// @param glow      Receives the other.
+static void look_up(const Pictures* pictures, const size_t number, const WSModModelLayer layers[WSMOD_MODEL_LAYERS],
+                    const float picture[2], const float shares[WSMOD_MODEL_LAYERS], float color[3], float glow[3]) {
+    const uint32_t side = pictures->side;
     const uint32_t x = (uint32_t)((picture[0] - floorf(picture[0])) * (float)side) & (side - 1);
     const uint32_t y = (uint32_t)((picture[1] - floorf(picture[1])) * (float)side) & (side - 1);
+    const size_t at = ((size_t)y * side + x) * 4;
     memset(color, 0, 3 * sizeof *color);
+    memset(glow, 0, 3 * sizeof *glow);
     for (size_t layer = 0; layer < WSMOD_MODEL_LAYERS; layer++) {
-        const uint8_t* pixel = textures[layer] ? textures[layer] + ((size_t)y * side + x) * 4 : nullptr;
+        const uint8_t* texture = pictures->textures[number][layer];
+        const uint8_t* second = pictures->glows[number][layer];
+        const uint8_t* pixel = texture ? texture + at : nullptr;
+        const float glowing = glow_at(&layers[layer], pixel, second ? second + at : nullptr);
         for (size_t i = 0; i < 3; i++) {
-            color[i] += shares[layer] * (pixel ? (float)pixel[i] / 255.0f : 0.5f);
+            const float seen = shares[layer] * (pixel ? (float)pixel[i] / 255.0f : 0.5f);
+            color[i] += seen * (1.0f - glowing);
+            glow[i] += seen * glowing * layers[layer].glow_color[i];
         }
     }
 }
@@ -295,12 +350,14 @@ static void look_up(WSModPartTextures textures, const uint32_t side, const float
 /// @param work      The work.
 /// @param corners   Which points they are.
 /// @param of        The model's points there.
-/// @param textures  The part's textures.
-/// @param side      Their size.
+/// @param pictures  The model's textures.
+/// @param number    The part's.
+/// @param layers    The part's layers.
 /// @param surface   The triangle's.
 /// @param usual     That of the simple shape's triangles.
 static void add_colors(const Work* work, const int32_t corners[3], const WSModModelPoint* const of[3],
-                       WSModPartTextures textures, const uint32_t side, const float surface, const float usual) {
+                       const Pictures* pictures, const size_t number,
+                       const WSModModelLayer layers[WSMOD_MODEL_LAYERS], const float surface, const float usual) {
     const float wanted = wsmod_larger(COLOR_STEPS * sqrtf(surface / usual), LEAST_COLOR_STEPS);
     const uint32_t steps = (uint32_t)wsmod_smaller(wanted, COLOR_STEPS);
     const float step = 1.0f / (float)steps;
@@ -323,12 +380,14 @@ static void add_colors(const Work* work, const int32_t corners[3], const WSModMo
                 }
             }
             float seen[3];
-            look_up(textures, side, here.picture, here.shares, seen);
+            float glow[3];
+            look_up(pictures, number, layers, here.picture, here.shares, seen, glow);
             for (size_t corner = 0; corner < 3; corner++) {
                 Point* point = &work->points[corners[corner]];
                 const float weight = share[corner] * share[corner] * part;
                 for (size_t i = 0; i < 3; i++) {
                     point->color[i] += weight * seen[i] * here.color[i] * 2.0f;
+                    point->glow[i] += weight * glow[i]; // the points' colors are for the light alone
                 }
                 point->weight += weight;
             }
@@ -425,13 +484,12 @@ static double whole_surface(const WSModModelShape* shape) {
 ///
 /// @param work      The work; its points are there.
 /// @param shape     The model's shape.
-/// @param textures  Its textures, or nullptr: no colors are taken.
-/// @param side      Their size.
+/// @param pictures  Its textures, or nullptr: no colors are taken.
 /// @param most      How many triangles are to be left.
 /// @param same      Which point each of the model's is.
-static void take_triangles(Work* work, const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side,
-                           const int32_t most, const int32_t* same) {
-    const float usual = textures ? (float)(whole_surface(shape) / most) : 0.0f;
+static void take_triangles(Work* work, const WSModModelShape* shape, const Pictures* pictures, const int32_t most,
+                           const int32_t* same) {
+    const float usual = pictures ? (float)(whole_surface(shape) / most) : 0.0f;
     for (uint32_t part = 0; part < shape->part_count; part++) {
         if (shape->parts[part].layers[0].holes) {
             continue; // moss that hangs down, say: without its holes it would be a board
@@ -462,8 +520,8 @@ static void take_triangles(Work* work, const WSModModelShape* shape, WSModPartTe
                 work->next[work->count * 3 + corner] = point->first;
                 point->first = work->count * 3 + corner;
             }
-            if (textures) {
-                add_colors(work, corners, of, textures[part], side, (float)surface, usual);
+            if (pictures) {
+                add_colors(work, corners, of, pictures, part, shape->parts[part].layers, (float)surface, usual);
             }
             work->count++;
         }
@@ -547,6 +605,7 @@ static void draw_together(Work* work, const Pair* pair) {
     }
     for (size_t i = 0; i < 3; i++) {
         into->color[i] += from->color[i];
+        into->glow[i] += from->glow[i];
     }
     into->weight += from->weight;
     memcpy(into->place, pair->place, sizeof into->place);
@@ -620,6 +679,20 @@ static void faces_at(const Work* work, const int32_t triangle, const Point* poin
     }
 }
 
+/// Packs what a point glows, as lod.hlsl takes it apart.
+///
+/// @param point  The point.
+/// @return It.
+static float packed_glow(const Point* point) {
+    float packed = 0.0f;
+    for (size_t i = 0; i < 3 && point->weight > 0.0f; i++) {
+        const float share = point->glow[i] / point->weight / WSMOD_CORNER_GLOW_MOST;
+        const float root = sqrtf(wsmod_smaller(wsmod_larger(share, 0.0f), 1.0f));
+        packed = packed * (WSMOD_CORNER_GLOW_STEPS + 1.0f) + roundf(root * WSMOD_CORNER_GLOW_STEPS);
+    }
+    return packed;
+}
+
 /// Writes what is left.
 ///
 /// @param work   The work.
@@ -639,6 +712,7 @@ static void write_shape(const Work* work, const size_t parts, WSModSimpleShape* 
             for (size_t k = 0; k < 3; k++) {
                 corner->color[k] = point->weight > 0.0f ? point->color[k] / point->weight : 0.5f;
             }
+            corner->glow = packed_glow(point);
         }
     }
 }
@@ -679,13 +753,11 @@ static bool has_surface(const Work* work) {
 /// Makes room for the work, and begins it.
 ///
 /// @param shape     The model's shape.
-/// @param textures  Its textures, or nullptr: no colors are worked out.
-/// @param side      Their size.
+/// @param pictures  Its textures, or nullptr: no colors are worked out.
 /// @param parts     In how many simple shapes it is to have room; without textures it does not matter.
 /// @param work      Receives it. Give it to end_work.
 /// @return False if there is no memory.
-static bool begin_work(const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side,
-                       const size_t parts, Work* work) {
+static bool begin_work(const WSModModelShape* shape, const Pictures* pictures, const size_t parts, Work* work) {
     const size_t triangles = shape->index_count / 3;
     int32_t* same = malloc(shape->point_count * sizeof *same);
     memset(work, 0, sizeof *work);
@@ -698,7 +770,7 @@ static bool begin_work(const WSModModelShape* shape, WSModPartTextures* textures
         work->point_count = join_points(shape, work->points, same);
     }
     if (work->point_count > 0) {
-        take_triangles(work, shape, textures, side, (int32_t)(parts * WSMOD_SIMPLE_TRIANGLES), same);
+        take_triangles(work, shape, pictures, (int32_t)(parts * WSMOD_SIMPLE_TRIANGLES), same);
         take_edges(work);
     }
     free(same);
@@ -737,11 +809,12 @@ static void end_work(const Work* work) {
 }
 
 /// All of it at once.
-bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side,
-                             const size_t parts, WSModSimpleShape* out) {
+bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* textures, WSModPartTextures* glows,
+                             const uint32_t side, const size_t parts, WSModSimpleShape* out) {
+    const Pictures pictures = {.textures = textures, .glows = glows, .side = side};
     Work work;
     memset(out, 0, parts * sizeof *out);
-    const bool made = begin_work(shape, textures, side, parts, &work) && make_simple(&work, shape, parts);
+    const bool made = begin_work(shape, &pictures, parts, &work) && make_simple(&work, shape, parts);
     if (made) {
         write_shape(&work, parts, out);
     }
@@ -753,7 +826,7 @@ bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* te
 size_t wsmod_simple_shape_fewest(const WSModModelShape* shape, const size_t few, const size_t many) {
     Work work;
     size_t fewest = 0;
-    if (begin_work(shape, nullptr, 0, few, &work)) {
+    if (begin_work(shape, nullptr, few, &work)) {
         fewest = make_simple(&work, shape, many) ? many : 0;
         if (make_simple(&work, shape, few) && has_surface(&work)) {
             fewest = few;

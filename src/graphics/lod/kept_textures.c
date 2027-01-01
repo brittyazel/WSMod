@@ -65,7 +65,7 @@ static Kept* find_room() {
 }
 
 /// Kept, or read in place of another.
-uint8_t* wsmod_kept_texture(const uint16_t* name) {
+uint8_t* wsmod_kept_texture(const uint16_t* name, const uint8_t otherwise) {
     uint8_t* pixels = malloc(TEXTURE_BYTES);
     if (!pixels) {
         return nullptr;
@@ -86,9 +86,9 @@ uint8_t* wsmod_kept_texture(const uint16_t* name) {
         wcsncpy((wchar_t*)kept->name, (const wchar_t*)name, WSMOD_MODEL_NAME_MAX - 1);
         kept->reading = true;
         ReleaseSRWLockExclusive(&g_lock);
-        memset(kept->pixels, 128, TEXTURE_BYTES);
+        memset(kept->pixels, otherwise, TEXTURE_BYTES);
         const WSModGameFile file = wsmod_game_file_open(name);
-        (void)wsmod_picture_file_read(&file, WSMOD_MODEL_TEXTURE_SIDE, kept->pixels); // else it stays gray
+        (void)wsmod_picture_file_read(&file, WSMOD_MODEL_TEXTURE_SIDE, kept->pixels); // else it stays that
         wsmod_game_file_close(&file);
         AcquireSRWLockExclusive(&g_lock);
         kept->reading = false;

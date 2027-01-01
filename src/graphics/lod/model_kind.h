@@ -25,6 +25,8 @@ typedef struct {
     /// The textures of its parts' layers, WSMOD_MODEL_TEXTURE_SIDE pixels each way and four bytes a pixel; nullptr
     /// where there is none.
     uint8_t* textures[WSMOD_MODEL_PARTS][WSMOD_MODEL_LAYERS];
+    /// Those that say how much of a layer glows, if another than its own does; the same. Only for a solid form.
+    uint8_t* glows[WSMOD_MODEL_PARTS][WSMOD_MODEL_LAYERS];
     WSModSimpleShape* simple; ///< Of a solid form, once it is made, in place of both: as many as that has slots.
 } WSModModelKind;
 

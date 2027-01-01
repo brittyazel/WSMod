@@ -116,6 +116,7 @@ struct SimplePixel {
     nointerpolation float off : TEXCOORD4; // how far the surface can be from the real one's
     nointerpolation float two_sided : TEXCOORD5; // 1 if both sides show
     nointerpolation float most_haze : TEXCOORD6; // hides so much of it at most
+    float3 glow : TEXCOORD7; // its own, without any light
 };
 
 // Turns a direction as an object is turned.
@@ -123,6 +124,14 @@ struct SimplePixel {
 // turn  How: a quaternion.
 float3 turned(float4 turn, float3 way) {
     return way + 2 * cross(turn.xyz, cross(turn.xyz, way) + turn.w * way);
+}
+
+// What a corner glows by itself, taken apart as simple_shape.c packs it: each number has 8 bits.
+float3 corner_glow(float packed) {
+    const float steps = WSMOD_CORNER_GLOW_STEPS + 1;
+    const float3 roots = float3(floor(packed / (steps * steps)), floor(packed / steps) % steps, packed % steps) /
+        WSMOD_CORNER_GLOW_STEPS;
+    return roots * roots * WSMOD_CORNER_GLOW_MOST;
 }
 
 // The corners of a simple shape.
@@ -138,7 +147,9 @@ SimplePixel simple_vs(uint id : SV_VertexID, uint number : SV_InstanceID) {
     result.two_sided = of_shape.w;
     result.off = kind.y;
     result.most_haze = kind.z;
-    result.normal = turned(turn, shapes.Load(corner + 1).xyz);
+    const float4 facing = shapes.Load(corner + 1);
+    result.normal = turned(turn, facing.xyz);
+    result.glow = corner_glow(facing.w) * tint.rgb * 2;
     result.color = shapes.Load(corner + 2).rgb * tint.rgb * 2;
     result.opacity = tint.a;
     const float4 place = float4(result.place, 1);
@@ -170,6 +181,6 @@ float4 simple_ps(SimplePixel pixel, bool clockwise : SV_IsFrontFace) : SV_Target
         return 0;
     }
     const float3 facing = clockwise ? -pixel.normal : pixel.normal;
-    const float3 color = pixel.color * light_on(normalize(facing));
+    const float3 color = pixel.color * light_on(normalize(facing)) + pixel.glow;
     return float4(hazy(color, pixel.position, pixel.place, pixel.most_haze), pixel.opacity);
 }

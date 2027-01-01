@@ -30,6 +30,9 @@
 #define WSMOD_SIMPLE_TRIANGLES 96
 #define WSMOD_SIMPLE_ROWS 3
 #define WSMOD_SIMPLE_DRAWN_ROWS 4
+/// A corner's own glow is three numbers of 8 bits in a float: the root of each color's share of this, the brightest.
+#define WSMOD_CORNER_GLOW_MOST 4.0f
+#define WSMOD_CORNER_GLOW_STEPS 255.0f
 /// Large objects have a finer stand-in: so many simple shapes, which together are the model, or so many pictures each
 /// way, each a part of a larger one. Large buildings have the finest, of more shapes.
 #define WSMOD_FINE_PARTS 8

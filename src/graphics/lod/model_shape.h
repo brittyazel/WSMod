@@ -28,10 +28,26 @@ typedef struct {
 
 static_assert(sizeof(WSModModelPoint) == WSMOD_MODEL_POINT_ROWS * 4 * sizeof(float));
 
+/// What says how much of a layer glows by itself, as the game's model and building shaders take it (build 16042): the
+/// numbers are those in the files.
+typedef enum {
+    WSMOD_GLOW_EVEN, ///< Nothing: it is the same all over.
+    WSMOD_GLOW_ALPHA, ///< The texture's last channel,
+    WSMOD_GLOW_NOT_ALPHA, ///< or what that leaves.
+    WSMOD_GLOW_BLUE, ///< A channel of a second texture, which has the way the surface faces in others, ...
+    WSMOD_GLOW_NOT_BLUE,
+    WSMOD_GLOW_RED,
+    WSMOD_GLOW_NOT_RED,
+} WSModGlowFrom;
+
 /// A layer of a material.
 typedef struct {
     uint16_t file[WSMOD_MODEL_NAME_MAX]; ///< Its texture's; empty: there is no such layer.
     bool holes; ///< It has holes where its last channel is low. Else that says something else.
+    WSModGlowFrom glow_from; ///< What says how much of it is its own glow,
+    float glow; ///< times this; 0: none of it is.
+    float glow_color[3]; ///< What that much of its color is multiplied by.
+    uint16_t glow_file[WSMOD_MODEL_NAME_MAX]; ///< The texture that says it, if another does.
 } WSModModelLayer;
 
 /// A part: some of the triangles, of one material.

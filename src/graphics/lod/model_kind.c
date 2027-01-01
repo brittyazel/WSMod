@@ -86,27 +86,42 @@ WSModForm wsmod_model_kind_coarsest(const WSModModelKind* kind, const WSModObjec
 /// @param kind  The kind.
 static void free_textures(WSModModelKind* kind) {
     for (size_t i = 0; i < WSMOD_MODEL_PARTS * WSMOD_MODEL_LAYERS; i++) {
-        uint8_t** texture = &kind->textures[i / WSMOD_MODEL_LAYERS][i % WSMOD_MODEL_LAYERS];
-        free(*texture);
-        *texture = nullptr;
+        const size_t part = i / WSMOD_MODEL_LAYERS;
+        const size_t layer = i % WSMOD_MODEL_LAYERS;
+        free(kind->textures[part][layer]);
+        free(kind->glows[part][layer]);
+        kind->textures[part][layer] = nullptr;
+        kind->glows[part][layer] = nullptr;
     }
 }
+
+/// What a texture that cannot be read is taken for: plain gray.
+static constexpr uint8_t GRAY = 128;
 
 /// What simple shapes were made of is not needed any more.
 bool wsmod_model_kind_make(WSModModelKind* kind, const WSModForm form) {
     for (size_t part = 0; part < kind->shape.part_count; part++) {
         for (size_t i = 0; i < WSMOD_MODEL_LAYERS; i++) {
             const uint16_t* texture = kind->shape.parts[part].layers[i].file;
-            kind->textures[part][i] = texture[0] != 0 ? wsmod_kept_texture(texture) : nullptr;
+            kind->textures[part][i] = texture[0] != 0 ? wsmod_kept_texture(texture, GRAY) : nullptr;
         }
     }
     const WSModFormRoom* room = &WSMOD_FORM_ROOMS[form];
     if (!room->solid) {
         return true;
     }
+    for (size_t part = 0; part < kind->shape.part_count; part++) {
+        for (size_t i = 0; i < WSMOD_MODEL_LAYERS; i++) {
+            const WSModModelLayer* layer = &kind->shape.parts[part].layers[i];
+            const bool another = layer->glow > 0.0f && layer->glow_from >= WSMOD_GLOW_BLUE;
+            // one that cannot be read says that nothing glows
+            const bool is_rest = layer->glow_from == WSMOD_GLOW_NOT_BLUE || layer->glow_from == WSMOD_GLOW_NOT_RED;
+            kind->glows[part][i] = another ? wsmod_kept_texture(layer->glow_file, is_rest ? 255 : 0) : nullptr;
+        }
+    }
     kind->simple = malloc(room->slots * sizeof *kind->simple);
-    const bool made = kind->simple && wsmod_simple_shape_make(&kind->shape, kind->textures, WSMOD_MODEL_TEXTURE_SIDE,
-                                                              room->slots, kind->simple);
+    const bool made = kind->simple && wsmod_simple_shape_make(&kind->shape, kind->textures, kind->glows,
+                                                              WSMOD_MODEL_TEXTURE_SIDE, room->slots, kind->simple);
     if (!made) {
         free(kind->simple);
         kind->simple = nullptr;
