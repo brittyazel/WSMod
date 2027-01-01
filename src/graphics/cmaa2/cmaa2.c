@@ -121,14 +121,17 @@ static void world_lit() {
 /// Mixes the smoothed picture with the last frame.
 ///
 /// @param context  The immediate context.
+/// @param drawn    The picture as the game drew it.
 /// @param size     The picture's width and height.
 /// @return What came of it; nullptr if the depth is not known, or something could not be made.
-static ID3D11ShaderResourceView* mixed_with_last(ID3D11DeviceContext* context, const UINT size[2]) {
+static ID3D11ShaderResourceView* mixed_with_last(ID3D11DeviceContext* context, ID3D11ShaderResourceView* drawn,
+                                                 const UINT size[2]) {
     if (!g_seen_now || !g_depth || g_depth_size[0] != size[0] || g_depth_size[1] != size[1]) {
         return nullptr;
     }
     WSModFrameMix mix = {
-            .picture = wsmod_cmaa2_passes_result(), .depth = g_depth, .depth_of = {g_seen.depth[0], g_seen.depth[1]},
+            .picture = wsmod_cmaa2_passes_result(), .drawn = drawn, .depth = g_depth, .past_white = g_past_white,
+            .depth_of = {g_seen.depth[0], g_seen.depth[1]},
             .width = size[0], .height = size[1],
         };
     mix.follows = g_kept_last && wsmod_view_motion(&g_seen, &g_seen_last, mix.rows);
@@ -160,11 +163,11 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
         g_kept_last = false;
     }
     const bool worked_out = wsmod_cmaa2_passes_work_out(context, picture, size[0], size[1], past_white);
+    ID3D11ShaderResourceView* mixed = worked_out ? mixed_with_last(context, picture, size) : nullptr;
     WSMOD_RELEASE(picture);
     if (!worked_out) {
         return nullptr;
     }
-    ID3D11ShaderResourceView* mixed = mixed_with_last(context, size);
     g_bound = true;
     // by itself a frame flickers less if what stands out is softened, as FXAA does
     return wsmod_cmaa2_passes_bind(context, mixed ? mixed : wsmod_cmaa2_passes_result(), !mixed);

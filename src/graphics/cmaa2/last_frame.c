@@ -20,7 +20,7 @@
 static constexpr float FAR_M = 1500.0f;
 
 /// last_frame.hlsl's registers.
-static constexpr WSModD3D11PassSlots SLOTS = {.constants = {0, 1}, .textures = {0, 3}, .samplers = {0, 1}};
+static constexpr WSModD3D11PassSlots SLOTS = {.constants = {0, 1}, .textures = {0, 4}, .samplers = {0, 1}};
 
 /// last_frame.hlsl's cbuffer.
 typedef struct {
@@ -29,7 +29,8 @@ typedef struct {
     float depth_of[2];
     float follows;
     float nearness_of_far;
-    float unused[2];
+    float past_white;
+    float unused;
 } Constants;
 
 static ID3D11Device* g_device;
@@ -50,6 +51,7 @@ static struct {
     ID3D11ShaderResourceView* views[2];
     size_t newest;
     bool filled; ///< The newest has a frame.
+    bool past_white; ///< They are of a picture that goes past white.
 } g_frames;
 
 /// Keeps both; the rest is made at the first frame.
@@ -90,9 +92,10 @@ static bool make_objects() {
 ///
 /// @param width   In pixels.
 /// @param height  The same.
+/// @param past_white  The picture goes past white.
 /// @return False if they could not be made (logged once for each size).
-static bool make_frames(const UINT width, const UINT height) {
-    if (g_frames.width == width && g_frames.height == height) {
+static bool make_frames(const UINT width, const UINT height, const bool past_white) {
+    if (g_frames.width == width && g_frames.height == height && g_frames.past_white == past_white) {
         return !g_frames.failed;
     }
     for (size_t i = 0; i < 2; i++) {
@@ -102,9 +105,12 @@ static bool make_frames(const UINT width, const UINT height) {
     memset(&g_frames, 0, sizeof g_frames);
     g_frames.width = width;
     g_frames.height = height;
+    g_frames.past_white = past_white;
+    // two bits a color more than the picture has: mixing rounds in every frame. Folded, far brighter colors lie a step
+    // apart: there it is as fine as it can be
+    const DXGI_FORMAT format = past_white ? DXGI_FORMAT_R16G16B16A16_UNORM : DXGI_FORMAT_R10G10B10A2_UNORM;
     for (size_t i = 0; i < 2 && !g_frames.failed; i++) {
-        // two bits a color more than the picture has: mixing rounds in every frame
-        g_frames.failed = !wsmod_d3d11_make_drawn(g_device, DXGI_FORMAT_R10G10B10A2_UNORM, width, height,
+        g_frames.failed = !wsmod_d3d11_make_drawn(g_device, format, width, height,
                                                   &g_frames.targets[i], &g_frames.views[i]);
     }
     if (g_frames.failed) {
@@ -115,16 +121,17 @@ static bool make_frames(const UINT width, const UINT height) {
 
 /// Into the older of the two, from the newer.
 ID3D11ShaderResourceView* wsmod_last_frame_mix(ID3D11DeviceContext* context, const WSModFrameMix* mix) {
-    if (!g_device || !make_objects() || !make_frames(mix->width, mix->height)) {
+    if (!g_device || !make_objects() || !make_frames(mix->width, mix->height, mix->past_white)) {
         return nullptr;
     }
     Constants constants = {
             .size = {(float)mix->width, (float)mix->height}, .depth_of = {mix->depth_of[0], mix->depth_of[1]},
             .follows = mix->follows && g_frames.filled ? 1.0f : 0.0f, .nearness_of_far = 1.0f / FAR_M,
+            .past_white = mix->past_white ? 1.0f : 0.0f,
         };
     memcpy(constants.rows, mix->rows, sizeof constants.rows);
     const size_t next = 1 - g_frames.newest;
-    ID3D11ShaderResourceView* const textures[3] = {mix->picture, g_frames.views[g_frames.newest], mix->depth};
+    ID3D11ShaderResourceView* const textures[4] = {mix->picture, g_frames.views[g_frames.newest], mix->depth, mix->drawn};
 
     WSModD3D11PassState state;
     wsmod_d3d11_pass_state_save(context, g_context1, &SLOTS, &state);
@@ -132,7 +139,7 @@ ID3D11ShaderResourceView* wsmod_last_frame_mix(ID3D11DeviceContext* context, con
     wsmod_d3d11_fullscreen_bind(context, &g_fullscreen, mix->width, mix->height);
     ID3D11DeviceContext_OMSetBlendState(context, nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
     wsmod_d3d11_set_targets(context, 1, &g_frames.targets[next], nullptr); // the world's depth is no target any more
-    ID3D11DeviceContext_PSSetShaderResources(context, 0, 3, textures);
+    ID3D11DeviceContext_PSSetShaderResources(context, 0, 4, textures);
     ID3D11DeviceContext_PSSetConstantBuffers(context, 0, 1, &g_constants);
     ID3D11DeviceContext_PSSetSamplers(context, 0, 1, &g_sampler);
     ID3D11DeviceContext_PSSetShader(context, g_shader, nullptr, 0);

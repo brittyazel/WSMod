@@ -16,46 +16,9 @@
 #define CMAA2_UAV_STORE_CONVERT_TO_SRGB 1
 
 #include "../../../libs/cmaa2/CMAA2.hlsl"
+#include "fold.h"
 
 Texture2D g_result : register(t10); // out of the way of what the game binds for its FXAA
-
-// In HDR the picture goes past white, which the copy's 8 bits do not. So there CMAA2 works on the picture folded into 0
-// to 1, as a monitor of some 450 nits shows it: all in proportion to a little past white, then closer and closer
-// together. An edge against the sun is then smoothed as it is seen: a plain mean of the two is nearly as bright as the
-// sun.
-// what colors up to FOLD_FROM are multiplied by: white among them, so that a mix is right
-static const float FOLD_SLOPE = 0.7;
-static const float FOLD_FROM = 1.22;
-static const float FOLD_AT = FOLD_SLOPE * FOLD_FROM; // what FOLD_FROM becomes
-static const float FOLD_REST = 1 - FOLD_AT; // the room for what is brighter
-static const float FOLD_BEND = FOLD_REST / FOLD_SLOPE; // so that there is no kink
-static const float FOLD_MOST = 0.97; // of that room: past it no steps are left
-
-// A color of the picture, folded.
-//
-// @param color  The color, not below 0.
-// @return It, 0 to 1.
-float3 folded(float3 color) {
-    const float3 past = max(color - FOLD_FROM, 0);
-    return color <= FOLD_FROM ? color * FOLD_SLOPE : FOLD_AT + FOLD_REST * min(past / (past + FOLD_BEND), FOLD_MOST);
-}
-
-// The way back.
-//
-// @param value  What folded gave, or a mix of such.
-// @return The color.
-float3 unfolded(float3 value) {
-    const float3 share = clamp((value - FOLD_AT) / FOLD_REST, 0, FOLD_MOST);
-    return value <= FOLD_AT ? value / FOLD_SLOPE : FOLD_FROM + FOLD_BEND * share / (1 - share);
-}
-
-// A color as the copy holds it: in 256 steps. Rounded here, as Direct3D leaves a card some freedom in how it does.
-//
-// @param color  The color.
-// @return It.
-float3 in_steps(float3 color) {
-    return round(saturate(color) * 255) / 255;
-}
 
 // The game's picture, bound at t0, as the copy holds it.
 //
@@ -108,13 +71,14 @@ float4 give_ps(float4 position : SV_Position) : SV_Target {
     return given(g_result.Load(at).rgb, at, false);
 }
 
-// The same for a picture that goes past white.
+// What became of the result of a picture that goes past white once the last frame was mixed in: that has what lies
+// between the steps already (last_frame.hlsl).
 //
 // @param position  The pixel.
 // @return Its color and alpha.
 float4 give_wide_ps(float4 position : SV_Position) : SV_Target {
     const int3 at = int3(position.xy, 0);
-    return given(g_result.Load(at).rgb, at, true);
+    return float4(unfolded(g_result.Load(at).rgb), g_inoutColorReadonly.Load(at).a);
 }
 
 static const float3 BRIGHT = float3(0.299, 0.587, 0.114);

@@ -11,12 +11,17 @@ cbuffer Mix : register(b0) { // laid out as Constants (last_frame.c)
     float2 depth_of; // a depth is the first plus the second over the meters along the view
     float follows; // 1: the last frame is of use
     float nearness_of_far; // 1 / the meters that what has no depth is taken to be away
+    float past_white; // 1: the picture goes past white, and is folded
+    float unused;
 };
 
 Texture2D<float4> picture : register(t0);
 Texture2D<float4> last : register(t1); // the alpha: whether something near was there, 0 to 1
 Texture2D<float> world_depth : register(t2);
+Texture2D<float4> drawn : register(t3); // the picture as the game drew it
 SamplerState smooth_clamped : register(s0);
+
+#include "fold.h"
 
 static const int2 AROUND[4] = {int2(0, -1), int2(-1, 0), int2(1, 0), int2(0, 1)};
 static const int2 CORNERS[4] = {int2(-1, -1), int2(1, -1), int2(-1, 1), int2(1, 1)};
@@ -66,7 +71,14 @@ float apart(float3 first, float3 second) {
 
 float4 last_frame_ps(float4 position : SV_Position) : SV_Target {
     const int3 at = int3(position.xy, 0);
-    const float3 now = picture.Load(at).rgb;
+    float3 now = picture.Load(at).rgb;
+    float between_steps = 0;
+    [branch] if (past_white > 0) {
+        // folded, a step is a leap once it is unfolded: what lies between them goes into the mix, not onto it
+        const float3 whole = folded(max(drawn.Load(at).rgb, 0));
+        now += whole - in_steps(whole);
+        between_steps = 0.5 / 255;
+    }
     // the nearest thing here or beside: a thing's edge goes with it, not with what is behind
     float nearest = world_depth.Load(at);
     float3 around[4];
@@ -113,6 +125,6 @@ float4 last_frame_ps(float4 position : SV_Position) : SV_Target {
     }
     const float4 near_then = last.GatherAlpha(smooth_clamped, from / size);
     const float still_far = min(far, 1 - max(max(near_then.x, near_then.y), max(near_then.z, near_then.w)));
-    const float slack = SLACK_FAR * still_far;
+    const float slack = SLACK_FAR * still_far + between_steps;
     return float4(lerp(now, clamp(before, least - slack, most + slack), lerp(KEPT, KEPT_FAR, still_far)), near);
 }

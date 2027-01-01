@@ -60,6 +60,11 @@ do not. There it is folded into 0 to 1 for the copy, about as a monitor shows it
 part past white was added to the result as it was, and the sun's edge was as jagged as without any smoothing. What lies
 between the copy's 256 steps is added again in any case, so a pixel without an edge is exactly as the game drew it.
 
+Folded, two steps are far apart once they are unfolded, the farther the brighter: the sun had patches that moved over it. So
+what is brighter than 2.5 times white is taken as that (some 1500 nits, and no longer told apart by a monitor anyway; thin
+clouds before the sun do not show as patches then either), what lies between the steps goes into the mix with the last frame
+and not onto it, and the last frame is kept in 16 bits a color, which takes about 40 MB more at 3440x1440.
+
 **No ghosts.** What is taken from the last frame is held to the colors of the 3 by 3 pixels around, so that what is not
 there any more is not kept.
 

@@ -34,7 +34,7 @@ static int g_textures;
 static bool g_no_room; ///< Textures cannot be made.
 
 // what the pass had bound as it drew
-static const Thing* g_read[3];
+static const Thing* g_read[4];
 static const Thing* g_target;
 static float g_constants[20]; ///< Three rows of four, the size, the depth's two, whether the last is of use, ...
 static int g_drawn;
@@ -87,7 +87,7 @@ static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* conte
 /// Notes the textures.
 static void STDMETHODCALLTYPE set_textures([[maybe_unused]] ID3D11DeviceContext* context, const UINT first,
                                            const UINT count, ID3D11ShaderResourceView* const* views) {
-    CHECK(first == 0 && count == 3);
+    CHECK(first == 0 && count == 4);
     memcpy(g_read, views, sizeof g_read);
 }
 
@@ -158,7 +158,7 @@ bool wsmod_d3d11_make_drawn([[maybe_unused]] ID3D11Device* device, [[maybe_unuse
 void wsmod_d3d11_pass_state_save([[maybe_unused]] ID3D11DeviceContext* context,
                                  [[maybe_unused]] ID3D11DeviceContext1* c1,
                                  const WSModD3D11PassSlots* slots, [[maybe_unused]] WSModD3D11PassState* state) {
-    CHECK(slots->textures.count == 3 && slots->constants.count == 1 && slots->samplers.count == 1);
+    CHECK(slots->textures.count == 4 && slots->constants.count == 1 && slots->samplers.count == 1);
     g_saved++;
 }
 
@@ -170,6 +170,8 @@ void wsmod_d3d11_pass_state_restore([[maybe_unused]] ID3D11DeviceContext* contex
 
 static Thing g_picture = {.texture = -1};
 static Thing g_depth = {.texture = -2};
+static Thing g_drawn_picture = {.texture = -3};
+static bool g_past_white; ///< The picture mixed goes past white.
 
 /// Mixes a frame.
 ///
@@ -179,6 +181,7 @@ static Thing g_depth = {.texture = -2};
 static int mix(const UINT width, const bool follows) {
     const WSModFrameMix frame = {
             .picture = (ID3D11ShaderResourceView*)&g_picture, .depth = (ID3D11ShaderResourceView*)&g_depth,
+            .drawn = (ID3D11ShaderResourceView*)&g_drawn_picture, .past_white = g_past_white,
             .depth_of = {1.5f, -0.25f}, .width = width, .height = 50, .follows = follows,
             .rows = {{1.0f, 2.0f, 3.0f, 4.0f}, {5.0f}, {9.0f, 0.0f, 0.0f, 12.0f}},
         };
@@ -193,6 +196,7 @@ static int mix(const UINT width, const bool follows) {
     CHECK(g_read[1]->texture != g_target->texture && g_read[1]->texture > 0);
     CHECK(g_constants[0] == 1.0f && g_constants[3] == 4.0f && g_constants[4] == 5.0f && g_constants[11] == 12.0f);
     CHECK(g_constants[12] == (float)width && g_constants[13] == 50.0f);
+    CHECK(g_read[3] == &g_drawn_picture && g_constants[18] == (g_past_white ? 1.0f : 0.0f));
     CHECK(g_constants[14] == 1.5f && g_constants[15] == -0.25f);
     return result->texture;
 }
@@ -228,6 +232,12 @@ int main() {
     const Thing* old = g_read[1];
     CHECK(mix(120, true) > 2 && g_constants[16] == 0.0f && g_textures == 4 && old->references == 0);
     CHECK(mix(120, true) > 2 && g_constants[16] == 1.0f);
+    // one that goes past white is folded: what was kept of another is of no use to it, nor the other way around
+    g_past_white = true;
+    CHECK(mix(120, true) > 4 && g_constants[16] == 0.0f && g_textures == 6);
+    CHECK(mix(120, true) > 4 && g_constants[16] == 1.0f && g_textures == 6);
+    g_past_white = false;
+    CHECK(mix(120, true) > 6 && g_constants[16] == 0.0f && g_textures == 8);
 
     // without room there is none, said once, until the size changes
     g_no_room = true;
