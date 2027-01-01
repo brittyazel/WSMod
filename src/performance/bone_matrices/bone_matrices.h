@@ -10,7 +10,7 @@
 //
 // 229 of the game's functions do the same somewhere; no other costs anything to speak of in that crowd.
 //
-// Experimental, on by default. The file wsmod\bone_matrices_off turns it off while the game runs.
+// On by default. The file wsmod\bone_matrices_off turns it off while the game runs.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

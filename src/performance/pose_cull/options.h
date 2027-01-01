@@ -23,7 +23,7 @@ typedef struct {
 
 /// The comment written above the [pose_cull] line in a new settings.ini.
 #define WSMOD_POSE_CULL_DESCRIPTION \
-    "# Experimental, on by default. The game works out the poses of many characters that nothing on screen will\n" \
+    "# On by default. The game works out the poses of many characters that nothing on screen will\n" \
     "# show: some only to tell how far away they are, others out of view with their shadows. This leaves those\n" \
     "# out, and out of the sun's shadow map the characters and things whose shadows cannot be seen. It works the\n" \
     "# faces of characters far off out only now and then, and does not look for the ground under a character\n" \

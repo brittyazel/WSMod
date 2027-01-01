@@ -12,7 +12,7 @@
 // 2026-12-25 the calls took 0.10 to 0.11 ms of the main thread in every frame, a fifth to a quarter of all the time the
 // scripts took (under Wine, where a look at the clock costs about 69 ns; less on Windows).
 //
-// Experimental, on by default.
+// On by default.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

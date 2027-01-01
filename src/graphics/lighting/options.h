@@ -74,10 +74,10 @@ typedef struct {
 
 /// The text of the [lighting] section for a new settings.ini. How the light looks is not a setting, but for HDR.
 #define WSMOD_LIGHTING_DEFAULT_SETTINGS \
-    "# yes = on an HDR monitor, show the sun, glints, and lit screens far brighter than white, white clouds and other\n" \
-    "# bright things somewhat brighter, and everything in finer steps. The darker tones, strong colors, and the\n" \
-    "# interface stay as bright as they are. Turn HDR on in the system first, and play in a window or borderless: the\n" \
-    "# game's exclusive full screen cannot show it. Experimental.\n" \
+    "# EXPERIMENTAL. yes = on an HDR monitor, show the sun, glints, and lit screens far brighter than white, white\n" \
+    "# clouds and other bright things somewhat brighter, and everything in finer steps. The darker tones, strong\n" \
+    "# colors, and the interface stay as bright as they are. Turn HDR on in the system first, and play in a window or\n" \
+    "# borderless: the game's exclusive full screen cannot show it.\n" \
     "hdr = no\n" \
     "# Paper white: how bright plain white is then, and with it the whole picture and the interface, in nits (80 to\n" \
     "# 1000). Raise it in a bright room, lower it in a dark one: text should be easy to read and not glare. The nearer\n" \

@@ -78,7 +78,7 @@ const WSModFeature wsmod_bone_matrices_feature = {
         .name = "bone_matrices",
         .enabled_by_default = true,
         .description =
-        "# Experimental, on by default. For every bone of every character that moves the game works out a matrix, in\n"
+        "# On by default. For every bone of every character that moves the game works out a matrix, in\n"
         "# a way that makes the processor wait for its own memory. This works out the same numbers without the wait.\n"
         "# While the game runs, creating the file wsmod\\bone_matrices_off in the game folder turns it off, to\n"
         "# compare (deleting it turns it back on).\n",

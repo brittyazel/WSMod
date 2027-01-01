@@ -242,7 +242,7 @@ const WSModFeature wsmod_job_signals_feature = {
         .name = "job_signals",
         .enabled_by_default = true,
         .description =
-        "# Experimental, on by default. The game makes a system event for every job of its job system, signals it\n"
+        "# On by default. The game makes a system event for every job of its job system, signals it\n"
         "# when the job is done, and closes it, though most jobs nobody waits for. Under Wine that costs some 30\n"
         "# microseconds a job, thousands of times a second, part of it while all other threads are kept waiting.\n"
         "# This has the jobs do without. Creating the file wsmod\\job_signals_off in the game folder gives new jobs\n"

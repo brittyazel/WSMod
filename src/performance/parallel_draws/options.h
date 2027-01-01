@@ -28,7 +28,7 @@ typedef struct {
 
 /// The comment written above the [parallel_draws] line in a new settings.ini.
 #define WSMOD_PARALLEL_DRAWS_DESCRIPTION \
-    "# Experimental, on by default. The game sends every draw to the graphics card from its main thread, which\n" \
+    "# On by default. The game sends every draw to the graphics card from its main thread, which\n" \
     "# is what limits the frame rate. This records the draws of the terrain, of the scene's models and buildings,\n" \
     "# of what is see-through (particles, glows, and glass), and of the shadow map on several threads at once into\n" \
     "# command lists, which the main thread then plays back.\n" \

@@ -10,7 +10,7 @@
 // was the limit the frame rate went from 130 to 141. In a city, where the main thread is, it made no difference that
 // could be told from chance (0.25 ms of it saved, in 9.7). No difference was seen in the reflections on the sea.
 //
-// Experimental, on by default. The file wsmod\sky_reflections_off turns it off while the game runs.
+// On by default. The file wsmod\sky_reflections_off turns it off while the game runs.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

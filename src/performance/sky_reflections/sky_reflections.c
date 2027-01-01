@@ -88,7 +88,7 @@ const WSModFeature wsmod_sky_reflections_feature = {
         .name = "sky_reflections",
         .enabled_by_default = true,
         .description =
-        "# Experimental, on by default. The game draws the sky that water and metal reflect anew in every frame,\n"
+        "# On by default. The game draws the sky that water and metal reflect anew in every frame,\n"
         "# though it hardly changes. This has it drawn ten times a second. While the game runs, creating the file\n"
         "# wsmod\\sky_reflections_off in the game folder turns it off, to compare (deleting it turns it back on).\n",
         .default_settings = nullptr,

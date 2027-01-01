@@ -16,7 +16,7 @@
 // so a header or decode job whose read is light is always made light, or fails like a failed schedule (the loader then
 // gives up that texture) if it cannot be.
 //
-// Experimental, on by default. While the file wsmod\texture_jobs_off is there, new loads run on the game's own jobs:
+// On by default. While the file wsmod\texture_jobs_off is there, new loads run on the game's own jobs:
 // what depends on a light job is still made light, so each part of a load ends the way it began (job_choice).
 //
 // SPDX-License-Identifier: MIT

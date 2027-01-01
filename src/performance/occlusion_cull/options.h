@@ -25,7 +25,7 @@ typedef struct {
 
 /// The comment written above the [occlusion_cull] line in a new settings.ini.
 #define WSMOD_OCCLUSION_CULL_DESCRIPTION \
-    "# Experimental, on by default. The game draws every prop, building, character, and piece of ground in the\n" \
+    "# On by default. The game draws every prop, building, character, and piece of ground in the\n" \
     "# camera's view, even what is hidden behind a building or a wall. This skips those, judged from a recent\n" \
     "# frame's depth, so the game has less to draw in crowded places. Something hidden can show up a frame or\n" \
     "# two late when it comes into view.\n" \

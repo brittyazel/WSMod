@@ -199,7 +199,7 @@ until you delete it.
 
 It uses more video memory (about 60 MB at 3440x1440) and some GPU time.
 
-**HDR** (`hdr`, off by default, experimental): on an HDR monitor, what is brighter than white (the sun, glints, lit
+**HDR** (`hdr`, off by default): EXPERIMENTAL. On an HDR monitor, what is brighter than white (the sun, glints, lit
 screens) is shown brighter than white, and everything in finer steps, so slow changes of color show fewer bands. White
 things in the world, such as clouds, are shown up to 1.6 times as bright as without HDR, less if paper white is near the
 peak. Lamps, signs, and screens, which the game marks as glowing by themselves, are raised most, colored ones too.
@@ -374,7 +374,7 @@ How it works, with the measurements: [job-workers.md](performance/job-workers.md
 
 ### `parallel_draws`
 
-Experimental. The game sends every draw to the graphics card from its main thread, which is what limits the frame
+The game sends every draw to the graphics card from its main thread, which is what limits the frame
 rate. This records the draws of the terrain, of the main scene's models and buildings, of what is see-through
 (particles, glows, and glass), and of the shadow map on several threads at once (`threads`, the main thread counted:
 `auto`, the default, as many as the game's job system has workers, or a number from 1, where 1 records nothing, capped
@@ -399,7 +399,7 @@ draws.
 
 ### `pose_cull`
 
-Experimental. The game works out the poses of many characters that nothing on screen will show, and this leaves them
+The game works out the poses of many characters that nothing on screen will show, and this leaves them
 out. Some it works out only to tell how far away a character is, which is how it picks the detail of its textures: one
 that nothing drew is measured to its middle instead, as the game does for others (68.7 to 84.4 FPS facing a city
 crowd, 99.7 to 143.8 with the crowd behind the camera; an empty file `wsmod\skip_distance_poses_off` in the game
@@ -429,7 +429,7 @@ How it works is in [pose-cull.md](performance/pose-cull.md).
 
 ### `occlusion_cull`
 
-Experimental. The game draws every prop, building, and piece of ground (terrain tile) inside the camera's view, even
+The game draws every prop, building, and piece of ground (terrain tile) inside the camera's view, even
 one hidden behind another building. This shrinks each frame's depth buffer on the GPU, reads it back a few frames
 later without waiting, moves it to the current camera, and has the game skip each prop, building, terrain tile, and
 piece of far land it would draw that is entirely behind what that depth holds, just as it skips what is outside the
@@ -458,7 +458,7 @@ was, and what it cost; `debug_count_only = yes` counts without skipping anything
 
 ### `job_signals`
 
-Experimental. The game makes a system event for every job of its job system, signals it when the job is done, under
+The game makes a system event for every job of its job system, signals it when the job is done, under
 the one lock all of its threads share, and closes it, though most jobs nobody waits for. Under Wine making, first
 signaling, and closing one each take 11 to 13 microseconds, and in a city the game makes about 3,650 jobs a second,
 nearly all on the main thread. This keeps whether a job is done in memory beside it and asks the system only when a
@@ -474,7 +474,7 @@ How it works, with the measurements: [job-signals.md](performance/job-signals.md
 
 ### `texture_jobs`
 
-Experimental. Every texture the game loads is a chain of five small jobs on its job system (reading the file's header,
+Every texture the game loads is a chain of five small jobs on its job system (reading the file's header,
 checking it, reading the rest, decoding it, making the texture), and each job takes the job system's one lock, which
 all of the game's threads share; running into a new place starts up to about 1,400 loads a second and crowds that
 lock.
@@ -499,7 +499,7 @@ How it works, with the measurements: [texture-jobs.md](performance/texture-jobs.
 
 ### `script_checks`
 
-Experimental. The interface and the addons are scripts, and the game stops one that hangs (after 15 seconds; some
+The interface and the addons are scripts, and the game stops one that hangs (after 15 seconds; some
 after 2.5). By a mistake in the game it looks for that at every single line of every script, about 1,450 times a frame
 in a city, and runs all scripts as if they were being debugged. This has it look after every 10,000 instructions, as
 was probably meant: a script that hangs is still stopped, and the scripts take less time (about 0.1 ms a frame in a
@@ -507,7 +507,7 @@ city, too little to see in the frame rate). It has no settings.
 
 ### `bone_matrices`
 
-Experimental. For every bone of every character that moves the game works out a matrix, and does so in a way that
+For every bone of every character that moves the game works out a matrix, and does so in a way that
 makes the processor wait for its own memory four times a bone: about 2.1 ms a frame over all threads facing a city
 crowd. This works out the same numbers, to the last bit, without the wait, in about a fifth of the time. That spares
 all threads some work, but is too little to see in the frame rate (82.5 FPS with and without it facing a city crowd).
@@ -516,7 +516,7 @@ compare.
 
 ### `sky_reflections`
 
-Experimental. Water and metal reflect the sky from a picture that the game draws anew in every frame, though it hardly
+Water and metal reflect the sky from a picture that the game draws anew in every frame, though it hardly
 changes, and not at all when you turn the camera. This has it drawn ten times a second. It helps where the graphics
 card is the limit, out in the open (130 to 141 FPS in one place), and hardly in cities.
 

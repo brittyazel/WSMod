@@ -62,7 +62,7 @@ does in detail and its settings.
 | [`bone_matrices`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#bone_matrices) | works out the characters' bones without making the processor wait |
 | [`sky_reflections`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#sky_reflections) | draws the sky that things reflect ten times a second, not in every frame |
 
-All but `job_workers` are still marked experimental. They do the most on DXVK, which we recommend to
+These do the most on DXVK, which we recommend to
 [every Windows player](https://github.com/brittyazel/WSMod/blob/main/docs/DXVK.md).
 
 ### Fixes for the game's own mistakes

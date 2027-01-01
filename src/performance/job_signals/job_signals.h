@@ -19,7 +19,7 @@
 //   FUN_1401a0020, FUN_1401a0030, FUN_1401a0040  the class's set, reset, and wait (slots 2-4, the only code that uses
 //                  the event's handle): a gate answers itself, any other event goes to the game
 //
-// Experimental, on by default. While the file wsmod\job_signals_off is there, new jobs get a system event as the game
+// On by default. While the file wsmod\job_signals_off is there, new jobs get a system event as the game
 // makes it, and it is used in the game's way; those made before keep what they have.
 //
 // SPDX-License-Identifier: MIT
