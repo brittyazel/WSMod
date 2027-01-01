@@ -29,8 +29,7 @@ typedef struct {
     float depth_of[2];
     float follows;
     float nearness_of_far;
-    float past_white;
-    float unused;
+    float unused[2];
 } Constants;
 
 static ID3D11Device* g_device;
@@ -127,7 +126,6 @@ ID3D11ShaderResourceView* wsmod_last_frame_mix(ID3D11DeviceContext* context, con
     Constants constants = {
             .size = {(float)mix->width, (float)mix->height}, .depth_of = {mix->depth_of[0], mix->depth_of[1]},
             .follows = mix->follows && g_frames.filled ? 1.0f : 0.0f, .nearness_of_far = 1.0f / FAR_M,
-            .past_white = mix->past_white ? 1.0f : 0.0f,
         };
     memcpy(constants.rows, mix->rows, sizeof constants.rows);
     const size_t next = 1 - g_frames.newest;

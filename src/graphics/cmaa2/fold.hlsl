@@ -1,4 +1,4 @@
-// fold.hlsl - folding a picture that goes past white, and back (see fold.h); included by cmaa2.hlsl and last_frame.hlsl
+// fold.hlsl - folding the picture, and back (see fold.h); included by cmaa2.hlsl and last_frame.hlsl
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -18,7 +18,7 @@ cbuffer fold : register(b11) {
 // @return x: what fold_from becomes, y: the room for what is brighter, z: the bend, w: what fold_to is of that room.
 float4 fold_past() {
     const float at = fold_slope * fold_from;
-    const float rest = 1 - at;
+    const float rest = max(1 - at, 0.00001); // none for a picture that ends at white
     const float bend = rest / fold_slope;
     return float4(at, rest, bend, (fold_to - fold_from) / (fold_to - fold_from + bend));
 }
@@ -49,6 +49,17 @@ float3 unfolded(float3 value) {
 // @return It.
 float3 in_steps(float3 color) {
     return round(saturate(color) * 255) / 255;
+}
+
+// What the copy does not hold of a color: what lies between its steps. The game's picture is 16-bit float with
+// `lighting`; added to the result, this leaves every pixel without an edge as the game drew it. Folded, a step is a leap
+// once it is unfolded, so it goes into what is mixed, not onto it. It is nothing for an 8-bit picture.
+//
+// @param color  The color, as the game drew it.
+// @return It, folded.
+float3 between_steps(float3 color) {
+    const float3 whole = folded(max(color, 0));
+    return whole - in_steps(whole);
 }
 
 #endif

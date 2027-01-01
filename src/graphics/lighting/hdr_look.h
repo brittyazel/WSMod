@@ -28,8 +28,8 @@ typedef struct {
 typedef struct {
     float white_nits; ///< How bright white is; 0: no HDR.
     float room; ///< How far past white the monitor goes, in whites.
-    float strength; ///< How far light past white goes; 1: as the picture has it.
     uint32_t curve; ///< How a picture's steps become light (WSMOD_HDR_CURVE_...).
+    float unused; ///< Constants come in rows of four.
 } WSModHdrLook;
 
 /// Call for how the frame is shown.

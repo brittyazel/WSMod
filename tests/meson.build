@@ -613,8 +613,7 @@ test_cmaa2_passes = executable(
 # the test of how lighting shows frames in HDR, on a stand-in Direct3D and monitor
 test_hdr_output = executable(
     'test_hdr_output', 'wine/hdr_output/test_hdr_output.c', 'support/check.c', 'support/stand_in_log.c',
-    files(src / 'graphics/lighting/hdr_output.c', src / 'graphics/lighting/hdr_look.c', src / 'platform/com.c',
-          src / 'platform/files.c'),
+    files(src / 'graphics/lighting/hdr_output.c', src / 'graphics/lighting/hdr_look.c', src / 'platform/com.c'),
     include_directories : test_inc,
     build_by_default : false
 )

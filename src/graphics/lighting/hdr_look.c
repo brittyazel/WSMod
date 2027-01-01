@@ -29,7 +29,6 @@ WSModHdrLook wsmod_hdr_look(const WSModHdrDisplay* display, const WSModLightingO
     if (peak > look.white_nits) {
         look.room = peak / look.white_nits - 1.0f;
     }
-    look.strength = (float)options->hdr_highlights_percent / 100.0f;
     look.curve = display->wine ? WSMOD_HDR_CURVE_POWER : WSMOD_HDR_CURVE_SRGB;
     return look;
 }

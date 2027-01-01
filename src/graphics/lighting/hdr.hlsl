@@ -8,6 +8,7 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
+#include "../../platform/game/picture_light.h"
 #include "hdr_sizes.h"
 
 Texture2D<float4> picture : register(t0);
@@ -16,8 +17,8 @@ Texture2D<float4> picture : register(t0);
 cbuffer display : register(b0) {
     float white_nits; // how bright white is; 0: no HDR, the picture is shown as it is
     float room; // how far past white the monitor goes: its brightest in whites, less 1
-    float strength; // how far light past white goes: 1 as the picture has it
     uint curve; // WSMOD_HDR_CURVE_...
+    float unused;
 };
 
 // the colors of BT.709, as the game's are, in BT.2020's, by rows
@@ -44,7 +45,7 @@ static const float STEPS = 1023.0;
 // @return Its light.
 float3 light_of(float3 steps) {
     const float3 srgb = steps <= 0.04045 ? steps / 12.92 : pow((steps + 0.055) / 1.055, 2.4);
-    return curve == WSMOD_HDR_CURVE_SRGB ? srgb : pow(steps, 2.2);
+    return curve == WSMOD_HDR_CURVE_SRGB ? srgb : pow(steps, WSMOD_PICTURE_POWER);
 }
 
 // light past white held below the brightest the monitor has, its hue kept
@@ -61,8 +62,8 @@ float3 held(float3 light) {
     [branch] if (room <= 0) {
         return light / brightest;
     }
-    const float past = (brightest - 1) * strength;
-    const float left_alone = room * WSMOD_HDR_LEFT_ALONE;
+    const float past = brightest - 1;
+    const float left_alone = room * WSMOD_PICTURE_LEFT_ALONE;
     const float rest = room - left_alone;
     const float shown = past <= left_alone ? past : left_alone + rest * (1 - exp((left_alone - past) / rest));
     return light * ((1 + shown) / brightest);

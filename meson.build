@@ -271,6 +271,7 @@ graphics_sources = files(
     'src/graphics/godrays/options.c',
     'src/graphics/lighting/game_lights.c',
     'src/graphics/lighting/game_passes.c',
+    'src/graphics/lighting/hdr_capture.c',
     'src/graphics/lighting/hdr_display.c',
     'src/graphics/lighting/hdr_look.c',
     'src/graphics/lighting/hdr_output.c',

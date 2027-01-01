@@ -8,12 +8,6 @@
 #ifndef WSMOD_GAME_PICTURE_RANGE_H
 #define WSMOD_GAME_PICTURE_RANGE_H
 
-/// What the picture's steps to this power are its light.
-constexpr float WSMOD_PICTURE_POWER = 2.2f;
-/// How much of the way from white to the brightest shown light goes as it is; the rest comes ever nearer to that.
-/// (lighting's hdr_sizes.h has it for the shader that does this.)
-constexpr float WSMOD_PICTURE_LEFT_ALONE = 0.45f;
-
 /// Call before the last color pass of each frame, on the thread that renders.
 ///
 /// @param brightest  The brightest light the monitor is given of that frame's picture, white being 1; 1: the picture

@@ -38,10 +38,8 @@ typedef struct {
     uint32_t bloom_limit_percent; ///< The brightest light the bloom is given.
     uint32_t hdr_paper_white_nits; ///< How bright white is on an HDR monitor; 0: as the system shows other programs'.
     uint32_t hdr_peak_nits; ///< The brightest the monitor is given; 0: what it says it can.
-    uint32_t hdr_highlights_percent; ///< How far light past white goes there; 0: not at all.
     uint32_t hdr_expand_percent; ///< How bright the world's white is there, of the interface's; 100: as bright.
     uint32_t hdr_expand_from_percent; ///< How bright a color must be to be shown brighter for that, of white.
-    uint32_t hdr_detail_percent; ///< How much of the shading that is cut off at white is shown there.
     bool hdr; ///< Show light past white on an HDR monitor.
     bool debug_tune; ///< Read other values for the light from wsmod\lighting_tune.txt while the game runs.
 } WSModLightingOptions;
@@ -52,10 +50,10 @@ typedef struct {
     float bloom_limit; ///< The brightest light the bloom is given, 1 to 4.
     float sky_brightness; ///< What a sky as bright as white is multiplied by at this hour: 1 at night.
     float keep_hue; ///< How much of its hue a color past white keeps, 0 to 1.
-    float highlights; ///< 1: the picture keeps how bright light past white is; 0: it is cut off at white.
+    float hdr; ///< 1: the picture goes past white; 0: it is cut off there.
     float expand; ///< How many times as bright white is shown: 1 without HDR.
     float expand_from; ///< What is darker than this stays as it is.
-    float detail; ///< How much of the shading past white is shown, 0 to 1.
+    float unused; ///< Constants come in rows of four.
 } WSModLightingConstants;
 
 /// The comment written above the [lighting] line in a new settings.ini.

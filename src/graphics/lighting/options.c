@@ -37,10 +37,8 @@ static const LookValue LOOK[] = {
         {FIELD(bloom_limit_percent), 100, 400, 200},
         {FIELD(hdr_paper_white_nits), 0, 1000, 200},
         {FIELD(hdr_peak_nits), 0, 10000, 450},
-        {FIELD(hdr_highlights_percent), 0, 400, 100},
         {FIELD(hdr_expand_percent), 100, 500, 160},
         {FIELD(hdr_expand_from_percent), 0, 95, 60},
-        {FIELD(hdr_detail_percent), 0, 100, 100},
     };
 #undef FIELD
 static constexpr size_t LOOK_VALUES = sizeof LOOK / sizeof LOOK[0];
@@ -177,18 +175,15 @@ WSModSkiesLook wsmod_lighting_skies(const WSModLightingOptions* options) {
 WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, const bool original,
                                                 const float day, const bool hdr) {
     WSModLightingConstants constants = {
-            .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f, .expand = 1.0f,
+            .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f,
         };
     if (original) {
         return constants;
     }
     constants.light_limit = NO_LIMIT;
-    constants.highlights = hdr ? 1.0f : 0.0f;
-    if (hdr) {
-        constants.expand = (float)options->hdr_expand_percent / 100.0f;
-        constants.expand_from = (float)options->hdr_expand_from_percent / 100.0f;
-        constants.detail = (float)options->hdr_detail_percent / 100.0f;
-    }
+    constants.hdr = hdr ? 1.0f : 0.0f;
+    constants.expand = (float)options->hdr_expand_percent / 100.0f;
+    constants.expand_from = (float)options->hdr_expand_from_percent / 100.0f;
     constants.bloom_limit = (float)options->bloom_limit_percent / 100.0f;
     const float by_day = (float)options->sky_brightness_percent / 100.0f;
     constants.sky_brightness = by_day * day + (1.0f - day);

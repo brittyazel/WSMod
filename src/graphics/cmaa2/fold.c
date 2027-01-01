@@ -5,7 +5,7 @@
 
 #include "fold.h"
 
-#include "../../platform/game/picture_range.h"
+#include "../../platform/game/picture_light.h"
 
 #include <math.h>
 
@@ -20,7 +20,8 @@ static float step_of(const float light) {
     return powf(light, 1.0f / WSMOD_PICTURE_POWER);
 }
 
-/// Light in proportion up to where the monitor is shown it as it is.
+/// Light in proportion up to where the monitor is shown it as it is. For a picture that ends at white all three are 1:
+/// nothing is folded.
 WSModFold wsmod_fold_for(const float brightest) {
     const float past = brightest - 1.0f;
     const float left_alone = past * WSMOD_PICTURE_LEFT_ALONE;

@@ -23,14 +23,14 @@ static bool same(const float first, const float second) {
 /// Without HDR everything is 0, whatever is set. In HDR white is the system's, or the standard's where that is not
 /// known, and the brightest is the monitor's, but no more than 1000 nits.
 static void test_automatic() {
-    const WSModLightingOptions options = {.hdr_highlights_percent = 100};
+    const WSModLightingOptions options = {};
     const WSModHdrDisplay ordinary = {.white_nits = 240.0f, .peak_nits = 400.0f};
     const WSModHdrLook none = wsmod_hdr_look(&ordinary, &options);
-    CHECK(none.white_nits == 0.0f && none.room == 0.0f && none.strength == 0.0f && none.curve == 0);
+    CHECK(none.white_nits == 0.0f && none.room == 0.0f && none.curve == 0);
 
     const WSModHdrDisplay windows = {.hdr = true, .white_nits = 240.0f, .peak_nits = 480.0f};
     const WSModHdrLook there = wsmod_hdr_look(&windows, &options);
-    CHECK(same(there.white_nits, 240.0f) && same(there.room, 1.0f) && same(there.strength, 1.0f) &&
+    CHECK(same(there.white_nits, 240.0f) && same(there.room, 1.0f) &&
         there.curve == WSMOD_HDR_CURVE_SRGB);
 
     const WSModHdrDisplay wine = {.hdr = true, .wine = true, .peak_nits = 1499.0f};
@@ -45,9 +45,9 @@ static void test_automatic() {
 /// What is set goes before what the system says; a brightest below white leaves no room, not less than none.
 static void test_set() {
     const WSModHdrDisplay display = {.hdr = true, .white_nits = 240.0f, .peak_nits = 480.0f};
-    const WSModLightingOptions set = {.hdr_paper_white_nits = 300, .hdr_peak_nits = 1500, .hdr_highlights_percent = 50};
+    const WSModLightingOptions set = {.hdr_paper_white_nits = 300, .hdr_peak_nits = 1500};
     const WSModHdrLook look = wsmod_hdr_look(&display, &set);
-    CHECK(same(look.white_nits, 300.0f) && same(look.room, 4.0f) && same(look.strength, 0.5f));
+    CHECK(same(look.white_nits, 300.0f) && same(look.room, 4.0f));
 
     const WSModLightingOptions dim = {.hdr_paper_white_nits = 300, .hdr_peak_nits = 200};
     CHECK(wsmod_hdr_look(&display, &dim).room == 0.0f);

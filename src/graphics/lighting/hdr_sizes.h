@@ -10,14 +10,9 @@
 
 // the brightest a pixel of the game's picture can be, in its own steps: white is 1
 #define WSMOD_HDR_MOST 8.0
-// from here on it is as bright as the light was; between white and this it comes up to that
-#define WSMOD_HDR_FULL 2.0
-// up to here the shading that is cut off at white without HDR is shown whole, and past it less and less up to that
-#define WSMOD_HDR_DETAIL_TO 1.4
-
-// how much of the way from white to the monitor's brightest light goes as it is; the rest comes ever nearer to that
-// (game/picture_range.h has the same for cmaa2: hdr_output.c checks that)
-#define WSMOD_HDR_LEFT_ALONE 0.45
+// a color past white is shown as it is up to the first brightness, and from the second on as white of its brightness
+#define WSMOD_HDR_OWN_COLOR_TO 1.4
+#define WSMOD_HDR_WHITE_FROM 2.0
 
 // how the system makes light of a picture's steps, where it shows a program without HDR
 #define WSMOD_HDR_CURVE_POWER 0 // the power 2.2, as an ordinary monitor does

@@ -85,7 +85,7 @@ static void test_lights() {
         "moon_saturation_percent = 80\nsky_haze_percent = 40\nsky_brightness_percent = 60\n"
         "lamp_reach_percent = 125\nbloom_limit_percent = 300\nroom_to_shade_percent = 40\n"
         "ground_most_percent = 110\nsun_shine_percent = 250\nkeep_hue_percent = 40\n"
-        "room_glow_start_percent = 35\nhdr_highlights_percent = 50\nhdr_expand_percent = 250\nhdr_expand_from_percent = 70\nhdr_detail_percent = 30\n";
+        "room_glow_start_percent = 35\nhdr_expand_percent = 250\nhdr_expand_from_percent = 70\n";
     char err[256];
     WSModLightingOptions options = {};
     CHECK(wsmod_lighting_options_tune(all, &options, err, sizeof err) &&
@@ -105,7 +105,7 @@ static void test_lights() {
         "sky_haze_percent 40, keep_hue_percent 40, sun_shine_percent 250, room_to_shade_percent 40, "
         "room_glow_start_percent 35, ground_most_percent 110, lamp_most_percent 300, lamp_least_percent 0, "
         "lamp_reach_percent 125, bloom_limit_percent 300, hdr_paper_white_nits 0, hdr_peak_nits 0, "
-        "hdr_highlights_percent 50, hdr_expand_percent 250, hdr_expand_from_percent 70, hdr_detail_percent 30") == 0);
+        "hdr_expand_percent 250, hdr_expand_from_percent 70") == 0);
     char no_room[24];
     wsmod_lighting_options_say(&options, no_room, sizeof no_room);
     CHECK(strcmp(no_room, "sun_from_sky_percent 0,") == 0);
@@ -153,25 +153,21 @@ static void test_hdr() {
     char err[256];
     WSModLightingOptions options;
     CHECK(read_options("lighting", "", read_lighting, &options, err, sizeof err) && !options.hdr &&
-        options.hdr_paper_white_nits == 200 && options.hdr_peak_nits == 450 && options.hdr_highlights_percent == 100 &&
-        options.hdr_expand_percent == 160 && options.hdr_expand_from_percent == 60 &&
-        options.hdr_detail_percent == 100);
+        options.hdr_paper_white_nits == 200 && options.hdr_peak_nits == 450 &&
+        options.hdr_expand_percent == 160 && options.hdr_expand_from_percent == 60);
     CHECK(read_options("lighting", "hdr = yes\nhdr_paper_white_nits = 250\nhdr_peak_nits = 800\n", read_lighting, &options, err,
             sizeof err) && options.hdr && options.hdr_paper_white_nits == 250 && options.hdr_peak_nits == 800);
     CHECK(read_options("lighting", "hdr_paper_white_nits = auto\nhdr_peak_nits = Auto\n", read_lighting, &options, err,
             sizeof err) && options.hdr_paper_white_nits == 0 && options.hdr_peak_nits == 0);
     CHECK(rejects("lighting", read_lighting, "hdr_paper_white_nits = 79\n", "hdr_paper_white_nits"));
     CHECK(rejects("lighting", read_lighting, "hdr_peak_nits = 10001\n", "hdr_peak_nits"));
-    CHECK(wsmod_lighting_constants(&options, false, 1.0f, true).highlights == 1.0f &&
-        wsmod_lighting_constants(&options, false, 1.0f, false).highlights == 0.0f &&
-        wsmod_lighting_constants(&options, true, 1.0f, true).highlights == 0.0f);
+    CHECK(wsmod_lighting_constants(&options, false, 1.0f, true).hdr == 1.0f &&
+        wsmod_lighting_constants(&options, false, 1.0f, false).hdr == 0.0f &&
+        wsmod_lighting_constants(&options, true, 1.0f, true).hdr == 0.0f);
     options.hdr_expand_percent = 250;
     options.hdr_expand_from_percent = 75;
     CHECK(wsmod_lighting_constants(&options, false, 1.0f, true).expand_from == 0.75f &&
-        wsmod_lighting_constants(&options, false, 1.0f, true).detail == 1.0f &&
-        wsmod_lighting_constants(&options, false, 1.0f, true).expand == 2.5f &&
-        wsmod_lighting_constants(&options, false, 1.0f, false).expand == 1.0f &&
-        wsmod_lighting_constants(&options, true, 1.0f, true).expand == 1.0f);
+        wsmod_lighting_constants(&options, false, 1.0f, true).expand == 2.5f);
 }
 
 /// Runs every test.

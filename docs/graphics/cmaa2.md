@@ -55,16 +55,17 @@ the world's depth are noted once the world is lit and its haze laid (`game/rende
 **The player's character goes along with the camera**, so by that rule it would be looked for in the wrong place. The
 same place on the screen is compared too, and the one that is more alike is taken.
 
-**Past white.** With `lighting` the game's picture is 16-bit float, and in HDR it goes past white, which the copy's 8 bits
-do not. There it is folded into 0 to 1 for the copy, about as the player's
-monitor shows it (`fold`, from HDR's peak and paper white), and unfolded in the draw. Before that the
-part past white was added to the result as it was, and the sun's edge was as jagged as without any smoothing. What lies
-between the copy's 256 steps is added again in any case, so a pixel without an edge is exactly as the game drew it.
+**Between the steps, and past white.** With `lighting` the game's picture is 16-bit float, and CMAA2's copy of it has 256
+steps a color. What lies between them is added to the result before the last frame is mixed in, so a pixel without an edge
+stays as the game drew it.
 
-Folded, two steps are far apart once they are unfolded, the farther the brighter: the sun had patches that moved over it. So
-what is so bright that the monitor shows no difference any more is taken as one brightness (thin clouds before the sun do
-not show as patches then either), what lies between the steps goes into the mix with the last frame
-and not onto it, and the last frame is kept in 16 bits a color, which takes about 40 MB more at 3440x1440.
+In HDR the picture also goes past white, which the copy cannot. So it is folded into 0 to 1 for it, about as the player's
+monitor shows it (`fold`, from HDR's peak and paper white), and unfolded in the draw. Without HDR the picture ends at
+white, and folding leaves it as it is: both go through the same shaders. Two lessons are in it. Added to the result as it
+was, the part past white left the sun's edge as jagged as without any smoothing. And folded, two steps are far apart once
+they are unfolded, the farther the brighter, so that the sun had patches that moved over it: what is so bright that the
+monitor shows no difference any more is one brightness now (thin clouds before the sun do not show as patches then either),
+and the last frame is kept in 16 bits a color in HDR, which takes about 40 MB more at 3440x1440.
 
 **No ghosts.** What is taken from the last frame is held to the colors of the 3 by 3 pixels around, so that what is not
 there any more is not kept.
@@ -117,7 +118,7 @@ It has no settings.
 | `fxaa_shaders` | which of the game's shaders are FXAA |
 | `picture_size` | which pictures are the screen's |
 | `cmaa2_passes`, `cmaa2.hlsl` | CMAA2's shaders and buffers, and showing the result |
-| `fold`, `fold.hlsl` | a picture that goes past white, folded into 8 bits for the monitor |
+| `fold`, `fold.hlsl` | the picture folded into 8 bits for the monitor, and what lies between their steps |
 | `last_frame`, `last_frame.hlsl` | mixing in the last frame |
 | `view_motion` | where a pixel was in the last frame |
 

@@ -22,12 +22,12 @@
 /// What a frame is mixed with the last one by.
 typedef struct {
     ID3D11ShaderResourceView* picture; ///< The smoothed picture.
-    ID3D11ShaderResourceView* drawn; ///< The picture as the game drew it; only read if it goes past white.
+    ID3D11ShaderResourceView* drawn; ///< The picture as the game drew it.
     ID3D11ShaderResourceView* depth; ///< The world's depth, as large as that.
     float depth_of[2]; ///< WSModSeen's.
     UINT width; ///< In pixels.
     UINT height;
-    bool past_white; ///< The picture goes past white: the smoothed one is folded (fold.h, by what cmaa2_passes bound), and so is the mix.
+    bool past_white; ///< The picture goes past white, and is folded (fold.h): kept more finely.
     bool follows; ///< The last frame is of use...
     float rows[3][4]; ///< ...by these (wsmod_view_motion).
 } WSModFrameMix;

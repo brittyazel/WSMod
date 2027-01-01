@@ -33,7 +33,7 @@ void wsmod_cmaa2_passes_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 
 /// Call after that to get at it.
 ///
-/// @return The smoothed picture, folded into 0 to 1 if it goes past white; its alpha says nothing.
+/// @return The smoothed picture, folded (fold.h); its alpha says nothing.
 [[nodiscard]] ID3D11ShaderResourceView* wsmod_cmaa2_passes_result();
 
 /// Call after wsmod_cmaa2_passes_work_out, before a draw of the game's that covers its target pixel for pixel with the
@@ -41,8 +41,7 @@ void wsmod_cmaa2_passes_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 ///
 /// @param context  The immediate context.
 /// @param result   What that is: wsmod_cmaa2_passes_result, or what became of it.
-/// @param soft     Whether small things that stand out are softened: for the first of the two. For what became of a
-///                 picture that goes past white it must be false, and true for that itself.
+/// @param soft     The first of the two: small things that stand out are softened then.
 /// @return The pixel shader to make the draw with. wsmod_cmaa2_passes_unbind is due after it.
 [[nodiscard]] ID3D11PixelShader* wsmod_cmaa2_passes_bind(ID3D11DeviceContext* context,
                                                          ID3D11ShaderResourceView* result, bool soft);

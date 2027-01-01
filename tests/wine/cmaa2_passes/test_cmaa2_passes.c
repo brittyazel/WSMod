@@ -103,9 +103,6 @@ static const char* name_of(const void* bytecode, const SIZE_T size) {
     } known[] = {
             {"take", cmaa2_take_ps, sizeof cmaa2_take_ps}, {"give", cmaa2_give_ps, sizeof cmaa2_give_ps},
             {"soft", cmaa2_give_soft_ps, sizeof cmaa2_give_soft_ps},
-            {"take wide", cmaa2_take_wide_ps, sizeof cmaa2_take_wide_ps},
-            {"give wide", cmaa2_give_wide_ps, sizeof cmaa2_give_wide_ps},
-            {"soft wide", cmaa2_give_soft_wide_ps, sizeof cmaa2_give_soft_wide_ps},
             {"edges", cmaa2_edges_cs, sizeof cmaa2_edges_cs},
             {"arguments", cmaa2_arguments_cs, sizeof cmaa2_arguments_cs},
             {"candidates", cmaa2_candidates_cs, sizeof cmaa2_candidates_cs},
@@ -437,7 +434,7 @@ static const char* frame(const UINT height, const float brightest) {
     if (worked_out) {
         const Thing* shader = (Thing*)wsmod_cmaa2_passes_bind(context, wsmod_cmaa2_passes_result(), false);
         const Thing* result = g_pixel_textures[RESULT_SLOT];
-        CHECK(strcmp(shader->shader, brightest > 1.0f ? "give wide" : "give") == 0 && g_pixel_textures[0] == picture);
+        CHECK(strcmp(shader->shader, "give") == 0 && g_pixel_textures[0] == picture);
         CHECK(result != &games[1] && result->format == DXGI_FORMAT_R8G8B8A8_UNORM);
         wsmod_cmaa2_passes_unbind(context);
     }
@@ -484,12 +481,13 @@ int main() {
     const size_t made = g_thing_count;
     const size_t used = alive(0);
     CHECK(strcmp(frame(HEIGHT, 1.0f), STEPS) == 0);
-    // one that goes past white: by the same steps, with the shaders for that
-    CHECK(g_folds == 0);
-    CHECK(strcmp(frame(HEIGHT, 2.25f), "take wide, edges 3x2, arguments 2x1, candidates, arguments 1x2, apply, ") == 0);
-    CHECK(g_folds == 1 && fabsf(g_fold.slope - wsmod_fold_for(2.25f).slope) < 0.0001f && g_fold_bound == 1);
-    CHECK(strcmp(frame(HEIGHT, 2.25f), "failed") != 0 && g_folds == 1); // written again for another monitor only
-    CHECK(strcmp(frame(HEIGHT, 5.0f), "failed") != 0 && g_folds == 2 && g_fold.slope < 0.5f && g_fold_bound == 3);
+    // one that goes past white: by the same steps, folded
+    CHECK(g_folds == 1 && g_fold.slope == 1.0f && g_fold.from == 1.0f && g_fold.to == 1.0f); // as it is
+    g_fold_bound = 0;
+    CHECK(strcmp(frame(HEIGHT, 2.25f), "take, edges 3x2, arguments 2x1, candidates, arguments 1x2, apply, ") == 0);
+    CHECK(g_folds == 2 && fabsf(g_fold.slope - wsmod_fold_for(2.25f).slope) < 0.0001f && g_fold_bound == 1);
+    CHECK(strcmp(frame(HEIGHT, 2.25f), "failed") != 0 && g_folds == 2); // written again for another monitor only
+    CHECK(strcmp(frame(HEIGHT, 5.0f), "failed") != 0 && g_folds == 3 && g_fold.slope < 0.5f && g_fold_bound == 3);
     CHECK(g_thing_count == made); // nothing is made anew for the next frame
 
     // another size: all that depends on it is made anew, and as much is alive as before; 32 bits for the edges where

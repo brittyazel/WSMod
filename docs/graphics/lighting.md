@@ -159,10 +159,12 @@ told from the noise (2026-12-28, Wine and DXVK, Radeon RX 7900 XT). The graphics
 | `game_passes`, `lighting.hlsl` | the game's passes with our shaders |
 | `hdr_output`, `hdr.hlsl` | the finished frame in HDR |
 | `hdr_display`, `hdr_look` | the monitor, and how bright frames are shown on it |
+| `hdr_capture` | what the picture holds, for `debug_tune` |
 | `options`, `tune_file` | the values, and reading others while the game runs |
 
 ## Tests
 
-`light_balance`, `sky_suns`, and `options` have host tests. `tests/wine/game_lights` stands in for the game's functions
+`light_balance`, `sky_suns`, `options`, and `hdr_look` have host tests. `tests/wine/hdr_output` stands in for the swap
+chain and the monitor, and checks what the game draws into, and how and in which color space frames are shown. `tests/wine/game_lights` stands in for the game's functions
 and checks which lights are changed, and the glow in rooms. The shaders, `light_targets`, `game_passes`, and how it all
 looks have no automated test.

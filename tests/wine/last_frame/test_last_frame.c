@@ -196,7 +196,7 @@ static int mix(const UINT width, const bool follows) {
     CHECK(g_read[1]->texture != g_target->texture && g_read[1]->texture > 0);
     CHECK(g_constants[0] == 1.0f && g_constants[3] == 4.0f && g_constants[4] == 5.0f && g_constants[11] == 12.0f);
     CHECK(g_constants[12] == (float)width && g_constants[13] == 50.0f);
-    CHECK(g_read[3] == &g_drawn_picture && g_constants[18] == (g_past_white ? 1.0f : 0.0f));
+    CHECK(g_read[3] == &g_drawn_picture);
     CHECK(g_constants[14] == 1.5f && g_constants[15] == -0.25f);
     return result->texture;
 }

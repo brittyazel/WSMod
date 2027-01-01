@@ -9,6 +9,7 @@
 
 #include "support/check.h"
 #include "support/stand_in_log.h"
+#include "graphics/lighting/hdr_capture.h"
 #include "graphics/lighting/hdr_display.h"
 #include "graphics/lighting/hdr_output.h"
 #include "platform/com.h"
@@ -186,11 +187,6 @@ bool wsmod_game_image_matches([[maybe_unused]] uint32_t rva, [[maybe_unused]] co
     return true;
 }
 
-/// There is none: no file of debug_tune's is looked for.
-bool wsmod_game_image_directory([[maybe_unused]] char* buffer, [[maybe_unused]] size_t size) {
-    return false;
-}
-
 /// The game's: a buffer of the swap chain's, where there is nothing yet.
 static uint64_t real_make_buffers(uint8_t* window) {
     Thing* picture;
@@ -221,6 +217,11 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
         *original = (void*)real_copy_picture;
     }
     return true;
+}
+
+void wsmod_hdr_capture_frame([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] ID3D11DeviceContext* context,
+                             [[maybe_unused]] ID3D11Texture2D* picture) {
+    CHECK(false); // debug_tune is off
 }
 
 WSModHdrDisplay wsmod_hdr_display_of([[maybe_unused]] HWND window) {
@@ -358,7 +359,7 @@ static void test_taken_over() {
     CHECK(picture()->format == DXGI_FORMAT_R8G8B8A8_UNORM && g_format == DXGI_FORMAT_R8G8B8A8_UNORM);
     CHECK(strstr(stand_in_log_last(), "exclusive") && wsmod_hdr_output_brightest() == 1.0f);
     const int before = g_draws;
-    const WSModLightingOptions options = {.hdr_highlights_percent = 100};
+    const WSModLightingOptions options = {};
     wsmod_hdr_output_show((IDXGISwapChain*)&g_chain, &options, false);
     CHECK(g_draws == before);
     g_effect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
@@ -371,7 +372,7 @@ static void test_taken_over() {
 /// Shown in HDR10 as bright as it is set, without with the off switch, and so again when the window's size changes.
 static void test_shown() {
     const WSModLightingOptions options = {
-            .hdr_highlights_percent = 100, .hdr_paper_white_nits = 200, .hdr_peak_nits = 450,
+            .hdr_paper_white_nits = 200, .hdr_peak_nits = 450,
         };
     remake(800);
     CHECK(fabsf(show(&options, false) - 2.25f) < 0.001f && g_look[0] == 200.0f && g_said_peak == 450);
@@ -385,7 +386,7 @@ static void test_shown() {
 /// A monitor that is said to be in HDR, but cannot be shown it (DXVK on X11), is shown frames without; it is not tried
 /// again in every frame.
 static void test_refused() {
-    const WSModLightingOptions options = {.hdr_highlights_percent = 100, .hdr_peak_nits = 450};
+    const WSModLightingOptions options = {.hdr_peak_nits = 450};
     g_takes_hdr = false;
     remake(640);
     stand_in_log_clear();
@@ -399,7 +400,7 @@ static void test_refused() {
 /// The system's white is asked for with auto alone: once, and when the player comes back to the game, who may have
 /// changed it.
 static void test_white() {
-    const WSModLightingOptions options = {.hdr_highlights_percent = 100, .hdr_peak_nits = 480};
+    const WSModLightingOptions options = {.hdr_peak_nits = 480};
     remake(640);
     g_white_asked = 0;
     CHECK(fabsf(show(&options, false) - 2.0f) < 0.001f && g_look[0] == 240.0f && g_white_asked == 1);
@@ -420,7 +421,7 @@ static void test_white() {
 /// not touched.
 static void test_copied() {
     const WSModLightingOptions options = {
-            .hdr_highlights_percent = 100, .hdr_paper_white_nits = 200, .hdr_peak_nits = 450,
+            .hdr_paper_white_nits = 200, .hdr_peak_nits = 450,
         };
     remake(640);
     (void)show(&options, false);

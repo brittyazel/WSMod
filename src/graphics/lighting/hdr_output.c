@@ -5,10 +5,10 @@
 
 #include "hdr_output.h"
 
+#include "hdr_capture.h"
 #include "hdr_display.h"
 #include "hdr_look.h"
 #include "hdr_shaders.h"
-#include "hdr_sizes.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/constants.h"
@@ -16,18 +16,14 @@
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/pass_state.h"
 #include "../../platform/d3d11/textures.h"
-#include "../../platform/files.h"
 #include "../../platform/game/image.h"
-#include "../../platform/game/picture_range.h"
 #include "../../platform/game/window_layout.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 
 #include <dxgi1_6.h>
 
-#include <math.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <string.h>
 
 /// FUN_14029dec0: makes what the game draws a window's frame into, where it is not there yet: the texture, its view,
@@ -71,12 +67,6 @@ static CopyPicture* g_real_copy_picture;
 
 /// How often the monitor is looked at, in milliseconds.
 static constexpr uint64_t LOOK_INTERVAL_MS = 1000;
-// with debug_tune: an empty file of this name has the next frame's picture written into the other, once
-#define CAPTURE_SWITCH_PATH "wsmod\\hdr_capture"
-#define CAPTURE_PATH "wsmod\\hdr_picture.raw"
-
-/// How often debug_tune has the picture counted, in milliseconds.
-static constexpr uint64_t COUNT_INTERVAL_MS = 5000;
 /// The pixel shader's one slot of each kind.
 static const WSModD3D11PassSlots SHOW_SLOTS = {.constants = {0, 1}, .textures = {0, 1}};
 
@@ -114,8 +104,6 @@ static bool g_refused; ///< HDR10 was refused for it.
 static DWORD g_thread; ///< The one that renders.
 /// What the game had its swap chain made with: what it copies its frame into has that format.
 static DXGI_FORMAT g_games_format;
-
-static_assert((float)WSMOD_HDR_LEFT_ALONE == WSMOD_PICTURE_LEFT_ALONE, "what cmaa2 takes the monitor to be shown");
 
 /// Reads a pointer from one of the game's objects.
 ///
@@ -385,96 +373,10 @@ static void settle(const WSModLightingOptions* options, const bool off) {
         return;
     }
     wsmod_log("lighting: frames are shown in HDR10: white %.0f nits (%s), up to %.0f nits (the monitor says %.0f), "
-              "past white %.0f%%, %s", (double)look.white_nits,
+              "%s", (double)look.white_nits,
               options->hdr_paper_white_nits > 0 ? "set" : g_display.white_nits > 0.0f ? "the system's" : "the standard's",
-              (double)(look.white_nits * (look.room + 1.0f)), (double)g_display.peak_nits, (double)look.strength * 100.0,
+              (double)(look.white_nits * (look.room + 1.0f)), (double)g_display.peak_nits,
               g_display.wine ? "Wine" : "Windows");
-}
-
-/// The number a 16-bit float holds.
-///
-/// @param half  Its bits.
-/// @return It; 0 for one below 0 or too small to matter.
-static float number_of(const uint16_t half) {
-    const int exponent = (half >> 10) & 31;
-    if ((half & 0x8000) != 0 || exponent == 0) {
-        return 0.0f;
-    }
-    return ldexpf(1.0f + (float)(half & 1023) / 1024.0f, exponent - 15);
-}
-
-/// Writes the picture into CAPTURE_PATH: its width and height (32 bits each), then its rows of four 16-bit floats.
-///
-/// @param mapped  The picture, mapped.
-/// @param width   Its width, in pixels.
-/// @param height  Its height.
-static void write_picture(const D3D11_MAPPED_SUBRESOURCE* mapped, const uint32_t width, const uint32_t height) {
-    char path[WSMOD_MAX_PATH];
-    FILE* file = wsmod_files_install_path(CAPTURE_PATH, path, sizeof path) ? fopen(path, "wb") : nullptr;
-    if (!file) {
-        wsmod_log("lighting: " CAPTURE_PATH " cannot be written");
-        return;
-    }
-    const uint32_t size[2] = {width, height};
-    bool written = fwrite(size, sizeof size, 1, file) == 1;
-    for (uint32_t y = 0; y < height && written; y++) {
-        const uint8_t* row = (const uint8_t*)mapped->pData + (size_t)y * mapped->RowPitch;
-        written = fwrite(row, (size_t)width * 8, 1, file) == 1;
-    }
-    written = fclose(file) == 0 && written;
-    wsmod_log("lighting: the picture is %s " CAPTURE_PATH, written ? "in" : "not whole in");
-}
-
-/// For debug_tune: logs every few seconds how much of the picture is past white, and its brightest; and writes the
-/// picture into a file when that is asked for. It waits for the graphics card, which is a hitch.
-static void log_past_white() {
-    static uint64_t logged_ms;
-    const uint64_t now_ms = GetTickCount64();
-    static WSModFileSwitch capture;
-    if (logged_ms == 0) {
-        (void)wsmod_file_switch_init(&capture, CAPTURE_SWITCH_PATH); // else: never there
-    }
-    const bool asked = wsmod_file_switch_triggered(&capture, now_ms);
-    if (!asked && now_ms - logged_ms < COUNT_INTERVAL_MS) {
-        return;
-    }
-    logged_ms = now_ms;
-    D3D11_TEXTURE2D_DESC desc;
-    ID3D11Texture2D_GetDesc(g_shown.picture, &desc);
-    desc.Usage = D3D11_USAGE_STAGING;
-    desc.BindFlags = 0;
-    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    ID3D11Texture2D* copy = nullptr;
-    if (FAILED(wsmod_d3d11_create_texture_2d(g_device, &desc, nullptr, &copy))) {
-        return;
-    }
-    ID3D11DeviceContext_CopyResource(g_context, (ID3D11Resource*)copy, (ID3D11Resource*)g_shown.picture);
-    D3D11_MAPPED_SUBRESOURCE mapped;
-    if (SUCCEEDED(ID3D11DeviceContext_Map(g_context, (ID3D11Resource*)copy, 0, D3D11_MAP_READ, 0, &mapped))) {
-        if (asked) {
-            write_picture(&mapped, desc.Width, desc.Height);
-        }
-        uint32_t past[3] = {}; // white, a quarter past it, and twice white
-        uint32_t looked = 0;
-        float most = 0.0f;
-        for (UINT y = 0; y < desc.Height; y += 2) { // every fourth pixel tells enough
-            const uint16_t* row = (const uint16_t*)((const uint8_t*)mapped.pData + (size_t)y * mapped.RowPitch);
-            for (UINT x = 0; x < desc.Width; x += 2) {
-                const uint16_t* pixel = row + (size_t)x * 4;
-                const float brightest = fmaxf(number_of(pixel[0]), fmaxf(number_of(pixel[1]), number_of(pixel[2])));
-                past[0] += brightest > 1.005f;
-                past[1] += brightest > 1.25f;
-                past[2] += brightest > 2.0f;
-                most = fmaxf(most, brightest);
-                looked++;
-            }
-        }
-        ID3D11DeviceContext_Unmap(g_context, (ID3D11Resource*)copy, 0);
-        const double share = 100.0 / (double)(looked > 0 ? looked : 1);
-        wsmod_log("lighting: HDR picture: %.3f%% past white, %.3f%% past 1.25, %.3f%% past 2; brightest %.2f",
-                  past[0] * share, past[1] * share, past[2] * share, (double)most);
-    }
-    WSMOD_RELEASE(copy);
 }
 
 /// Our picture into the swap chain's buffer, whose view is not kept: the game resizes the buffers.
@@ -485,7 +387,7 @@ void wsmod_hdr_output_show(IDXGISwapChain* swap_chain, const WSModLightingOption
     g_thread = GetCurrentThreadId();
     settle(options, off);
     if (options->debug_tune) {
-        log_past_white();
+        wsmod_hdr_capture_frame(g_device, g_context, g_shown.picture);
     }
     ID3D11Texture2D* buffer = nullptr;
     ID3D11RenderTargetView* target = nullptr;

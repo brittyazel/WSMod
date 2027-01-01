@@ -22,61 +22,18 @@ Texture2D g_result : register(t10); // out of the way of what the game binds for
 
 // The game's picture, bound at t0, as the copy holds it.
 //
-// @param at    The pixel.
-// @param wide  The picture goes past white.
-// @return Its color and alpha.
-float4 take(int3 at, bool wide) {
-    const float4 drawn = g_inoutColorReadonly.Load(at);
-    return float4(in_steps(wide ? folded(max(drawn.rgb, 0)) : drawn.rgb), drawn.a);
-}
-
-// For a picture up to white.
-//
 // @param position  The pixel.
 // @return Its color and alpha.
 float4 take_ps(float4 position : SV_Position) : SV_Target {
-    return take(int3(position.xy, 0), false);
+    const float4 drawn = g_inoutColorReadonly.Load(int3(position.xy, 0));
+    return float4(in_steps(folded(max(drawn.rgb, 0))), drawn.a);
 }
 
-// For one that goes past it.
-//
-// @param position  The pixel.
-// @return Its color and alpha.
-float4 take_wide_ps(float4 position : SV_Position) : SV_Target {
-    return take(int3(position.xy, 0), true);
-}
-
-// A pixel of the result as the game's picture would have it, with that one's alpha, which CMAA2 does not keep.
-//
-// The game's picture is 16-bit float with `lighting`: what lies between the copy's 256 steps is added again, so that
-// every pixel without an edge is exactly as the game drew it. It is nothing for an 8-bit picture.
-//
-// @param color  The result.
-// @param at     The pixel.
-// @param wide   The picture goes past white.
-// @return Its color and alpha.
-float4 given(float3 color, int3 at, bool wide) {
-    const float4 drawn = g_inoutColorReadonly.Load(at);
-    const float3 held = max(wide ? folded(max(drawn.rgb, 0)) : min(drawn.rgb, 1), 0);
-    const float3 whole = color + held - in_steps(held);
-    return float4(wide ? unfolded(whole) : whole, drawn.a);
-}
-
-// The result.
+// What became of the result once the last frame was mixed in, with the picture's alpha, which CMAA2 does not keep.
 //
 // @param position  The pixel.
 // @return Its color and alpha.
 float4 give_ps(float4 position : SV_Position) : SV_Target {
-    const int3 at = int3(position.xy, 0);
-    return given(g_result.Load(at).rgb, at, false);
-}
-
-// What became of the result of a picture that goes past white once the last frame was mixed in: that has what lies
-// between the steps already (last_frame.hlsl).
-//
-// @param position  The pixel.
-// @return Its color and alpha.
-float4 give_wide_ps(float4 position : SV_Position) : SV_Target {
     const int3 at = int3(position.xy, 0);
     return float4(unfolded(g_result.Load(at).rgb), g_inoutColorReadonly.Load(at).a);
 }
@@ -110,20 +67,12 @@ float3 softened(int3 at) {
     return lerp(now, all / 9, share);
 }
 
-// The result with that.
+// The result by itself, with that.
 //
 // @param position  The pixel.
 // @return Its color and alpha.
 float4 give_soft_ps(float4 position : SV_Position) : SV_Target {
     const int3 at = int3(position.xy, 0);
-    return given(softened(at), at, false);
-}
-
-// The same for a picture that goes past white.
-//
-// @param position  The pixel.
-// @return Its color and alpha.
-float4 give_soft_wide_ps(float4 position : SV_Position) : SV_Target {
-    const int3 at = int3(position.xy, 0);
-    return given(softened(at), at, true);
+    const float4 drawn = g_inoutColorReadonly.Load(at);
+    return float4(unfolded(softened(at) + between_steps(drawn.rgb)), drawn.a);
 }

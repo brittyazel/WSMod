@@ -46,9 +46,9 @@ static struct {
     bool tried;
     bool made; ///< All of it.
     WSModD3D11Fullscreen fullscreen;
-    ID3D11PixelShader* take[2]; ///< This and the next two: for a picture up to white, and one that goes past it.
-    ID3D11PixelShader* give[2];
-    ID3D11PixelShader* give_soft[2];
+    ID3D11PixelShader* take;
+    ID3D11PixelShader* give;
+    ID3D11PixelShader* give_soft;
     ID3D11Buffer* fold; ///< A WSModFold.
     ID3D11ComputeShader* edges;
     ID3D11ComputeShader* arguments;
@@ -68,8 +68,7 @@ static struct {
     ID3D11Buffer* arguments; ///< Behind uavs[UAV_ARGUMENTS].
 } g_sized;
 
-static bool g_past_white; ///< The picture worked on goes past it,
-static float g_brightest; ///< and this is what g_objects.fold is for.
+static float g_brightest; ///< What g_objects.fold is for; 0: nothing yet.
 static ID3D11ShaderResourceView* g_was_bound; ///< At RESULT_SLOT, with a reference, during the game's draw.
 
 /// Makes one of the pixel shaders.
@@ -103,12 +102,9 @@ static bool make_objects() {
     g_objects.tried = true;
     g_objects.made = wsmod_d3d11_fullscreen_make(g_device, &g_objects.fullscreen) &&
         make_fold() &&
-        make_pixel_shader(cmaa2_take_ps, sizeof cmaa2_take_ps, &g_objects.take[0]) &&
-        make_pixel_shader(cmaa2_take_wide_ps, sizeof cmaa2_take_wide_ps, &g_objects.take[1]) &&
-        make_pixel_shader(cmaa2_give_ps, sizeof cmaa2_give_ps, &g_objects.give[0]) &&
-        make_pixel_shader(cmaa2_give_wide_ps, sizeof cmaa2_give_wide_ps, &g_objects.give[1]) &&
-        make_pixel_shader(cmaa2_give_soft_ps, sizeof cmaa2_give_soft_ps, &g_objects.give_soft[0]) &&
-        make_pixel_shader(cmaa2_give_soft_wide_ps, sizeof cmaa2_give_soft_wide_ps, &g_objects.give_soft[1]) &&
+        make_pixel_shader(cmaa2_take_ps, sizeof cmaa2_take_ps, &g_objects.take) &&
+        make_pixel_shader(cmaa2_give_ps, sizeof cmaa2_give_ps, &g_objects.give) &&
+        make_pixel_shader(cmaa2_give_soft_ps, sizeof cmaa2_give_soft_ps, &g_objects.give_soft) &&
         SUCCEEDED(ID3D11Device_CreateComputeShader(g_device, cmaa2_edges_cs, sizeof cmaa2_edges_cs, nullptr,
             &g_objects.edges)) &&
         SUCCEEDED(ID3D11Device_CreateComputeShader(g_device, cmaa2_arguments_cs, sizeof cmaa2_arguments_cs, nullptr,
@@ -337,11 +333,8 @@ static void run_all(ID3D11DeviceContext* context) {
 /// Has the shaders fold the picture for the monitor. It stays bound: no shader of the game's reads that slot.
 ///
 /// @param context    The immediate context.
-/// @param brightest  How bright the monitor is; 1: nothing is folded.
+/// @param brightest  How bright the monitor is, white being 1.
 static void bind_fold(ID3D11DeviceContext* context, const float brightest) {
-    if (brightest <= 1.0f) {
-        return;
-    }
     if (brightest != g_brightest) {
         const WSModFold fold = wsmod_fold_for(brightest);
         ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource*)g_objects.fold, 0, nullptr, &fold, 0, 0);
@@ -353,7 +346,6 @@ static void bind_fold(ID3D11DeviceContext* context, const float brightest) {
 /// The picture into the copy, then CMAA2 on that.
 bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* context, ID3D11ShaderResourceView* picture, const UINT width,
                                  const UINT height, const float brightest) {
-    g_past_white = brightest > 1.0f;
     if (!g_device || !make_objects() || !make_sized(width, height)) {
         return false;
     }
@@ -364,7 +356,7 @@ bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* context, ID3D11ShaderResou
     ID3D11DeviceContext_OMSetBlendState(context, nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
     wsmod_d3d11_set_targets(context, 1, &g_sized.target, nullptr);
     ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &picture);
-    ID3D11DeviceContext_PSSetShader(context, g_objects.take[g_past_white], nullptr, 0);
+    ID3D11DeviceContext_PSSetShader(context, g_objects.take, nullptr, 0);
     wsmod_d3d11_fullscreen_draw(context);
     wsmod_d3d11_pass_state_restore(context, g_context1, &state);
     run_all(context);
@@ -381,7 +373,7 @@ ID3D11PixelShader* wsmod_cmaa2_passes_bind(ID3D11DeviceContext* context, ID3D11S
                                            const bool soft) {
     ID3D11DeviceContext_PSGetShaderResources(context, RESULT_SLOT, 1, &g_was_bound);
     ID3D11DeviceContext_PSSetShaderResources(context, RESULT_SLOT, 1, &result);
-    return soft ? g_objects.give_soft[g_past_white] : g_objects.give[g_past_white];
+    return soft ? g_objects.give_soft : g_objects.give;
 }
 
 /// What bind took. The copy is bound nowhere then, as the next frame draws into it.
