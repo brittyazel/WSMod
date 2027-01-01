@@ -38,6 +38,13 @@ constexpr size_t WSMOD_MODEL_NAME_SIZE = 260;
 /// @return False if it cannot be read: it may not be loaded yet.
 [[nodiscard]] bool wsmod_model_name(uint64_t model, char name[WSMOD_MODEL_NAME_SIZE]);
 
+/// Call to read such a name where it is written itself, in the game's letters of 16 bits. Any address does.
+///
+/// @param text  Where it begins.
+/// @param name  Receives it, in lower case.
+/// @return False if it cannot be read, or has no end.
+[[nodiscard]] bool wsmod_game_name_at(uint64_t text, char name[WSMOD_MODEL_NAME_SIZE]);
+
 /// The same for what a model is loaded from, which may be there before any model is.
 ///
 /// @param resource  It.

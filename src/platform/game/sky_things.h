@@ -54,6 +54,12 @@ typedef struct {
 /// @return It, until the next call; nullptr if it cannot be told yet, or there are too many (logged).
 [[nodiscard]] WSModSkyThing* wsmod_sky_thing(uint64_t model);
 
+/// Call to learn what a model is by its name alone, before it is loaded.
+///
+/// @param name  The name of its file, in lower case.
+/// @return What it is.
+[[nodiscard]] WSModSkyKind wsmod_sky_kind(const char* name);
+
 /// Call to go through those known.
 ///
 /// @param at  From 0 up.

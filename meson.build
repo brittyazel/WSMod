@@ -306,6 +306,7 @@ graphics_sources = files(
     'src/graphics/lod/stand_in.c',
     'src/graphics/lod/stand_in_drawing.c',
     'src/graphics/lod/stand_ins.c',
+    'src/graphics/skybox/added_moon.c',
     'src/graphics/skybox/model_matrices.c',
     'src/graphics/skybox/nebula.c',
     'src/graphics/skybox/orbit.c',

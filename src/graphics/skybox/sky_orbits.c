@@ -5,6 +5,7 @@
 
 #include "sky_orbits.h"
 
+#include "added_moon.h"
 #include "nebula.h"
 #include "model_matrices.h"
 #include "orbit.h"
@@ -113,6 +114,9 @@ bool wsmod_sky_orbits_install() {
     }
     if (!wsmod_ring_shape_install()) {
         wsmod_log("skybox: the inner ring stays as it is, half a ring");
+    }
+    if (!wsmod_added_moon_install()) {
+        wsmod_log("skybox: Whitevale stays without a moon");
     }
     const WSModSkyWatcher watcher = {.before = before_sky, .after = after_sky};
     return wsmod_sky_set_watch(&watcher);

@@ -371,6 +371,21 @@ test('lod/stand_ins', executable(
      suite : 'host'
 )
 
+# The moon that `skybox` adds is named as the game names files, in letters of 16 bits.
+test('skybox/added_moon', executable(
+         'test_skybox_added_moon',
+         files('graphics/skybox/test_added_moon.c', 'support/check.c', 'support/stand_in_log.c',
+               'support/stand_in_memory.c'),
+         files(src / 'graphics/skybox/added_moon.c', src / 'platform/game/sky_day.c',
+               src / 'platform/game/sky_models.c', src / 'platform/game/sky_things.c'),
+         include_directories : [include_directories('support/windows'), test_inc],
+         native : true,
+         c_args : sanitize + ['-fshort-wchar', '-Wno-format'],
+         link_args : sanitize + ['-lm', '-pthread']
+     ),
+     suite : 'host'
+)
+
 # include/wsmod_api.h, the interface mods are written against, compiles as C17: mods need not be built as C23
 test('include/wsmod_api', executable(
          'test_include_wsmod_api', files('include/test_wsmod_api.c'),

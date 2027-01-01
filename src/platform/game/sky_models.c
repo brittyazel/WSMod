@@ -40,11 +40,16 @@ bool wsmod_model_name(const uint64_t model, char name[WSMOD_MODEL_NAME_SIZE]) {
         wsmod_model_file_name(resource, name);
 }
 
-/// Piece by piece, as the memory may end where the name does. Letters past ASCII become '?'.
+/// Where its name is.
 bool wsmod_model_file_name(const uint64_t resource, char name[WSMOD_MODEL_NAME_SIZE]) {
     uint64_t text;
+    return wsmod_memory_read(resource + RESOURCE_NAME, &text, sizeof text) && wsmod_game_name_at(text, name);
+}
+
+/// Piece by piece, as the memory may end where the name does. Letters past ASCII become '?'.
+bool wsmod_game_name_at(const uint64_t text, char name[WSMOD_MODEL_NAME_SIZE]) {
     uint16_t piece[PIECE / sizeof(uint16_t)];
-    if (!wsmod_memory_read(resource + RESOURCE_NAME, &text, sizeof text) || text % sizeof piece[0] != 0) {
+    if (text % sizeof piece[0] != 0) {
         return false;
     }
     size_t at = 0;

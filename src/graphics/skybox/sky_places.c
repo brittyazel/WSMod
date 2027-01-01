@@ -8,6 +8,7 @@
 #include "model_matrices.h"
 #include "orbit.h"
 #include "ring_shape.h"
+#include "sky_file.h"
 
 #include "../../platform/game/day_clock.h"
 #include "../../platform/game/sky_models.h"
@@ -22,17 +23,6 @@
 // a sky's file: whether it has a sun (bit 0), then which model it is
 static constexpr size_t FILE_FLAGS = 0x8;
 static constexpr size_t FILE_SUN = 0xc;
-// and its models: how many, and where they are, in the order of the sky's array; of each the layer comes first (16
-// bits)
-static constexpr size_t FILE_MODEL_COUNT = 0x2e8;
-static constexpr size_t FILE_MODELS = 0x2f0;
-static constexpr size_t FILE_MODEL_BYTES = 0x30;
-// then how many keys it has over the day, and where they are: each begins with its two angles, and ends with how solid
-// it is (FUN_1407d3560)
-static constexpr size_t FILE_MODEL_KEY_COUNT = 0x18;
-static constexpr size_t FILE_MODEL_KEYS = 0x28;
-static constexpr size_t FILE_KEY_BYTES = 0x20;
-static constexpr size_t FILE_KEY_ALPHA = 0x1c;
 // a model: its layer. What is seen through is drawn from the lowest up, and only in one layer the farthest first. The
 // game sets it from the file as it loads the sky (FUN_1407d24d0), and reads it for each frame.
 static constexpr size_t MODEL_LAYER = 0x130;
@@ -64,7 +54,7 @@ static const struct {
         [WSMOD_SKY_THING_RING] = {.layer = 383}, // the one that the moon is in
         [WSMOD_SKY_THING_RING_AROUND] = {.layer = 384},
         [WSMOD_SKY_THING_MOON_FLAMES] = {.layer = 385},
-        [WSMOD_SKY_THING_MOON] = {.layer = 386},
+        [WSMOD_SKY_THING_MOON] = {.layer = WSMOD_SKY_FILE_MOON_LAYER},
         [WSMOD_SKY_THING_INNER_RING] = {.layer = 387, .solid = 0.45f},
     };
 
@@ -186,15 +176,13 @@ void wsmod_sky_places_give_back(const uint8_t* sky) {
         return; // its file may not be loaded either
     }
     const uint8_t* file = wsmod_sky_file(sky);
-    const uint8_t* listed = wsmod_pointer_at(file + FILE_MODELS);
+    const WSModSkyFileModel* listed = (const WSModSkyFileModel*)wsmod_pointer_at(file + WSMOD_SKY_FILE_MODELS);
     uint32_t in_file;
-    memcpy(&in_file, file + FILE_MODEL_COUNT, sizeof in_file);
+    memcpy(&in_file, file + WSMOD_SKY_FILE_MODEL_COUNT, sizeof in_file);
     for (uint64_t i = 0; i < count && i < in_file; i++) {
         uint8_t* model = wsmod_pointer_at(models + i * WSMOD_SKY_MODEL_BYTES);
         if (model) {
-            uint16_t layer;
-            memcpy(&layer, listed + i * FILE_MODEL_BYTES, sizeof layer);
-            const uint32_t whole = layer;
+            const uint32_t whole = listed[i].layer;
             memcpy(model + MODEL_LAYER, &whole, sizeof whole);
         }
     }
@@ -205,18 +193,18 @@ void wsmod_sky_places_give_back(const uint8_t* sky) {
 /// @param sky    The sky.
 /// @param at     Which of its models.
 /// @param count  Receives how many; 0 if it is not in the file.
-/// @return The first; the next is FILE_KEY_BYTES on.
-static const uint8_t* keys_of(const uint8_t* sky, const uint64_t at, uint32_t* count) {
+/// @return The first.
+static const WSModSkyFileKey* keys_of(const uint8_t* sky, const uint64_t at, uint32_t* count) {
     const uint8_t* file = wsmod_sky_file(sky);
     uint32_t in_file;
-    memcpy(&in_file, file + FILE_MODEL_COUNT, sizeof in_file);
+    memcpy(&in_file, file + WSMOD_SKY_FILE_MODEL_COUNT, sizeof in_file);
     if (at >= in_file) {
         *count = 0;
         return nullptr;
     }
-    const uint8_t* listed = (const uint8_t*)wsmod_pointer_at(file + FILE_MODELS) + at * FILE_MODEL_BYTES;
-    memcpy(count, listed + FILE_MODEL_KEY_COUNT, sizeof *count);
-    return wsmod_pointer_at(listed + FILE_MODEL_KEYS);
+    const WSModSkyFileModel* listed = (const WSModSkyFileModel*)wsmod_pointer_at(file + WSMOD_SKY_FILE_MODELS);
+    *count = listed[at].key_count;
+    return listed[at].keys;
 }
 
 /// Puts stars back to where the sky's file has them first in its day. In 19 skies the game swings a dome of them to and
@@ -227,25 +215,23 @@ static const uint8_t* keys_of(const uint8_t* sky, const uint64_t at, uint32_t* c
 /// @param place  Their place in the array.
 static void hold_stars(const uint8_t* sky, const uint64_t at, uint8_t* place) {
     uint32_t count;
-    const uint8_t* keys = keys_of(sky, at, &count);
+    const WSModSkyFileKey* keys = keys_of(sky, at, &count);
     if (count > 0) {
-        memcpy(place + WSMOD_SKY_MODEL_ANGLES, keys, 2 * sizeof(float));
+        memcpy(place + WSMOD_SKY_MODEL_ANGLES, keys[0].angles, sizeof keys[0].angles);
     }
 }
 
 /// Whether a sky's file has a model that it shows at no hour. 12 skies have such a moon, Wilderrun's among them: at night
-/// the light came from where nothing was to be seen.
+/// the light came from where nothing was to be seen. The moons of ours are such too (added_moon.h).
 ///
 /// @param sky  The sky.
 /// @param at   Which of its models.
 /// @return True if so.
 static bool is_never_shown(const uint8_t* sky, const uint64_t at) {
     uint32_t count;
-    const uint8_t* keys = keys_of(sky, at, &count);
+    const WSModSkyFileKey* keys = keys_of(sky, at, &count);
     for (uint32_t i = 0; i < count; i++) {
-        float alpha;
-        memcpy(&alpha, keys + i * FILE_KEY_BYTES + FILE_KEY_ALPHA, sizeof alpha);
-        if (alpha > 0.0f) {
+        if (keys[i].alpha > 0.0f) {
             return false;
         }
     }

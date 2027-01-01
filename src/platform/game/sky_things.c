@@ -53,6 +53,26 @@ static const struct {
         {"celestion_canopy", nullptr, WSMOD_SKY_THING_CANOPY, 0.0f},
     };
 
+static constexpr size_t NAME_ROWS = sizeof NAMES / sizeof NAMES[0];
+
+/// The first row that fits a name.
+///
+/// @param name  It, in lower case.
+/// @return Which; NAME_ROWS if none does.
+static size_t row_of(const char* name) {
+    size_t i = 0;
+    while (i < NAME_ROWS && !(strstr(name, NAMES[i].word) && (!NAMES[i].and_word || strstr(name, NAMES[i].and_word)))) {
+        i++;
+    }
+    return i;
+}
+
+/// By the table.
+WSModSkyKind wsmod_sky_kind(const char* name) {
+    const size_t row = row_of(name);
+    return row < NAME_ROWS ? NAMES[row].kind : WSMOD_SKY_THING_OTHER;
+}
+
 /// Looks at the name of a model's file.
 ///
 /// @param thing  The model; receives its kind and where it stands.
@@ -62,12 +82,10 @@ static bool look_at(WSModSkyThing* thing) {
     if (thing->model == 0 || !wsmod_model_name(thing->model, name)) {
         return false;
     }
-    for (size_t i = 0; i < sizeof NAMES / sizeof NAMES[0]; i++) {
-        if (strstr(name, NAMES[i].word) && (!NAMES[i].and_word || strstr(name, NAMES[i].and_word))) {
-            thing->kind = NAMES[i].kind;
-            thing->apart = NAMES[i].apart;
-            break;
-        }
+    const size_t row = row_of(name);
+    if (row < NAME_ROWS) {
+        thing->kind = NAMES[row].kind;
+        thing->apart = NAMES[row].apart;
     }
     return true;
 }

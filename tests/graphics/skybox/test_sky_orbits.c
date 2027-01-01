@@ -5,6 +5,7 @@
 
 #include "../../support/check.h"
 
+#include "../../../src/graphics/skybox/added_moon.h"
 #include "../../../src/graphics/skybox/nebula.h"
 #include "../../../src/graphics/skybox/orbit.h"
 #include "../../../src/graphics/skybox/ring_shape.h"
@@ -27,6 +28,11 @@ const float WSMOD_INNER_RING_AXIS[3] = {-0.0740f, 0.9973f, 0.0039f};
 
 /// Hooks nothing.
 bool wsmod_nebula_install() {
+    return true;
+}
+
+/// Hooks nothing.
+bool wsmod_added_moon_install() {
     return true;
 }
 
