@@ -36,6 +36,7 @@ static const LookValue LOOK[] = {
         {FIELD(lamp_least_percent), 0, 400, 25},
         {FIELD(lamp_reach_percent), 100, 200, 115},
         {FIELD(bloom_limit_percent), 100, 400, 200},
+        {FIELD(halo_percent), 100, 400, 200},
         {FIELD(hdr_paper_white_nits), 0, 1000, 0},
         {FIELD(hdr_peak_nits), 0, 10000, 0},
         {FIELD(hdr_expand_percent), 100, 500, 160},
@@ -184,7 +185,7 @@ WSModSkiesLook wsmod_lighting_skies(const WSModLightingOptions* options) {
 WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, const bool original,
                                                 const float day, const float brightest) {
     WSModLightingConstants constants = {
-            .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f, .glow = 1.0f,
+            .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f, .glow = 1.0f, .halo = 1.0f,
         };
     if (original) {
         return constants;
@@ -196,6 +197,7 @@ WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* opti
     constants.glow = fminf((float)options->hdr_glow_percent / 100.0f, 1.0f + (brightest - 1.0f) * GLOW_OF_THE_WAY);
     constants.expand_from = (float)options->hdr_expand_from_percent / 100.0f;
     constants.bloom_limit = (float)options->bloom_limit_percent / 100.0f;
+    constants.halo = (float)options->halo_percent / 100.0f;
     const float by_day = (float)options->sky_brightness_percent / 100.0f;
     constants.sky_brightness = by_day * day + (1.0f - day);
     constants.keep_hue = (float)options->keep_hue_percent / 100.0f;

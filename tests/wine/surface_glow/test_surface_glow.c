@@ -151,19 +151,22 @@ bool wsmod_d3d11_view_is_of(ID3D11View* view, const void* resource) {
     return view && (const void*)view == resource;
 }
 
-/// A frame: two sunlight draws, the last color pass, and its end.
+/// A frame: two sunlight draws, the two passes that read the copy, and its end.
 ///
 /// @param wanted  The next one's copy is of use.
-/// @return What the last color pass had.
+/// @return What they had.
 static WSModGlowUse frame(const bool wanted) {
     ID3D11DeviceContext* context = (ID3D11DeviceContext*)&g_context;
     wsmod_surface_glow_drawn(context);
     wsmod_surface_glow_drawn(context);
-    const WSModGlowUse use = wsmod_surface_glow_bind(context, wanted);
-    CHECK(use == WSMOD_GLOW_NONE ? !g_bound : g_bound == &g_ours);
-    wsmod_surface_glow_unbind(context);
-    CHECK(!g_bound);
-    wsmod_surface_glow_frame_end(context);
+    const WSModGlowUse use = wsmod_surface_glow_bind(context);
+    for (int pass = 0; pass < 2; pass++) { // the bloom's first step and the last color pass have the same
+        CHECK(wsmod_surface_glow_bind(context) == use);
+        CHECK(use == WSMOD_GLOW_NONE ? !g_bound : g_bound == &g_ours);
+        wsmod_surface_glow_unbind(context);
+        CHECK(!g_bound);
+    }
+    wsmod_surface_glow_frame_end(context, wanted);
     return use;
 }
 
@@ -183,7 +186,7 @@ int main() {
     g_context_methods.ClearRenderTargetView = clear;
     g_context_methods.GetDevice = get_device;
 
-    // without HDR nothing is done
+    // where it is of no use nothing is done
     CHECK(frame(false) == WSMOD_GLOW_NONE && frame(false) == WSMOD_GLOW_NONE && g_copies == 0 && g_clears == 0);
     // the first copy can have surfaces of old frames, where there is sky now: only from the first clear on it is of use
     CHECK(frame(true) == WSMOD_GLOW_NONE && g_copies == 0);

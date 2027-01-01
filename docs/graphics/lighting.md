@@ -89,6 +89,10 @@ did by themselves, so they are drawn with shaders of ours (`game_passes`, `light
   white.
 - **The glow's first step** (`Downsample1_2PS#1`) takes light up to twice white, where the game's shader would take four
   times.
+- **Halos around what glows by itself** come from that same step: it is given such things twice as bright, and up to four
+  times white. The bloom's next step (`BrightPassPS`) takes off what does not glow yet, and of a colored lamp, which is
+  darker than white, hardly anything was left. `surface_glow` tells them from white walls, which get no more than before.
+  It is so with HDR and without, and not on the character screen.
 
 These two are drawn with our shaders even with the off switch: they then cut everything off at white, which is the
 game's own picture. If a picture cannot be made in 16-bit float, it is made as the game asked.
@@ -167,7 +171,7 @@ told from the noise (2026-12-28, Wine and DXVK, Radeon RX 7900 XT). The graphics
 | `game_passes`, `lighting.hlsl` | the game's passes with our shaders |
 | `hdr_output`, `hdr.hlsl` | the finished frame in HDR |
 | `hdr_display`, `hdr_look` | the monitor, and how bright frames are shown on it |
-| `surface_glow` | what glows by itself, kept for the last color pass |
+| `surface_glow` | what glows by itself, kept for the bloom and the last color pass |
 | `hdr_capture` | what the picture holds, for `debug_tune` |
 | `options`, `tune_file` | the values, and reading others while the game runs |
 

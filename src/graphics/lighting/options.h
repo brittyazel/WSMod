@@ -39,6 +39,7 @@ typedef struct {
     uint32_t lamp_least_percent; ///< And at least, on bright ground.
     uint32_t lamp_reach_percent; ///< How far they reach; 100: as in the game.
     uint32_t bloom_limit_percent; ///< The brightest light the bloom is given.
+    uint32_t halo_percent; ///< How bright it is given what glows by itself; 100: as it is.
     uint32_t hdr_paper_white_nits; ///< How bright white is on an HDR monitor; 0: as the system shows other programs'.
     uint32_t hdr_peak_nits; ///< The brightest the monitor is given; 0: what it says it can.
     uint32_t hdr_expand_percent; ///< How bright the world's white is there at most, of the interface's.
@@ -58,6 +59,8 @@ typedef struct {
     float expand; ///< How many times as bright white is shown: 1 without HDR.
     float expand_from; ///< What is darker than this stays as it is.
     float glow; ///< How many times as bright what glows by itself is shown in HDR; 1: as it is; below 0: only that.
+    float halo; ///< How many times as bright the bloom is given it, with HDR and without.
+    float unused[3]; ///< A constant buffer has whole rows of four.
 } WSModLightingConstants;
 
 /// The comment written above the [lighting] line in a new settings.ini.

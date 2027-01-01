@@ -40,7 +40,7 @@ static WSModFileSwitch g_off_switch;
 static WSModFileSwitch g_room_glow_switch; // the glow in rooms alone
 static WSModFileSwitch g_hdr_switch; // HDR alone
 static ID3D11DeviceContext* g_context; // the game's immediate one; nullptr without a device
-static bool g_glow_bound; // for the last color pass
+static bool g_glow_bound; // for the draw that is next
 static bool g_in_world; // the player's character is in the world: not the login or the character screen
 
 /// Whether the light is ours: in the world, without the off switch's file.
@@ -93,7 +93,8 @@ static void frame_lit(ID3D11DeviceContext* context) {
     wsmod_world_skies_frame_end();
     const float brightest = wsmod_hdr_output_brightest();
     wsmod_picture_range_set(g_off_switch.on ? 1.0f : brightest);
-    wsmod_game_passes_set(context, &g_in_use, wsmod_game_lights_day(), brightest, wsmod_surface_glow_bind(context, brightest > 1.0f));
+    const WSModGlowUse glow = wsmod_surface_glow_bind(context);
+    wsmod_game_passes_set(context, &g_in_use, wsmod_game_lights_day(), brightest, glow);
     g_glow_bound = true;
 }
 
@@ -124,6 +125,10 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
         frame_lit(context);
         return wsmod_game_passes_shader(context, pass, g_off_switch.on);
     case WSMOD_PASS_BLOOM:
+        if (light_is_ours()) { // else: no halos
+            (void)wsmod_surface_glow_bind(context);
+            g_glow_bound = true;
+        }
         return wsmod_game_passes_shader(context, pass, g_off_switch.on);
     case WSMOD_PASS_SKY:
     case WSMOD_PASS_SKY_HAZE:
@@ -134,7 +139,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
     return nullptr;
 }
 
-/// After each draw: the copy of the surfaces is bound for the last color pass alone.
+/// After each draw: the copy of the surfaces is bound for the passes that read it alone.
 ///
 /// @param context  The game's immediate context.
 static void after_draw(ID3D11DeviceContext* context) {
@@ -174,7 +179,8 @@ static void device_lost() {
 static void before_present(IDXGISwapChain* swap_chain) {
     wsmod_sky_things_age();
     if (g_context) {
-        wsmod_surface_glow_frame_end(g_context);
+        const bool halos = light_is_ours() && g_in_use.halo_percent > 100;
+        wsmod_surface_glow_frame_end(g_context, halos || wsmod_hdr_output_brightest() > 1.0f);
     }
     if (g_options.hdr) {
         (void)wsmod_file_switch_follow(&g_hdr_switch, GetTickCount64(),

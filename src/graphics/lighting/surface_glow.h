@@ -1,8 +1,9 @@
-// surface_glow - how much of each surface's color is its own glow, kept for the last color pass
+// surface_glow - how much of each surface's color is its own glow, kept for the bloom and the last color pass
 //
 // The game marks it: the first picture of the G-buffer has a surface's color, and in its alpha how much of that is glow,
 // which its lighting adds without any light (ModelPS and LightSunSkyPS, build 16042). Lamps, signs, and screens have it,
-// and white walls do not. In HDR the last color pass shows such things brighter than white. As the game draws the plants'
+// and white walls do not. The bloom's first step makes halos around such things by it, and in HDR the last color pass
+// shows them brighter than white. As the game draws the plants'
 // surfaces into the same picture later, it is copied at a frame's first sunlight draw. See-through things have no such
 // mark.
 //
@@ -21,7 +22,7 @@
 #include <windows.h>
 #include <d3d11.h>
 
-/// What the last color pass has of it.
+/// What a pass has of it.
 typedef enum {
     WSMOD_GLOW_NONE, ///< Nothing: no copy was taken.
     WSMOD_GLOW_RAISED, ///< It is bound.
@@ -40,12 +41,11 @@ void wsmod_surface_glow_shader_made(const void* bytecode, SIZE_T size, ID3D11Pix
 /// @param context  The game's immediate context.
 void wsmod_surface_glow_drawn(ID3D11DeviceContext* context);
 
-/// Call once a frame, at the last color pass: binds the copy for it.
+/// Call before the draw of a pass that reads the copy: binds it. Without one the pass reads nothing that glows.
 ///
 /// @param context  The game's immediate context.
-/// @param wanted   Take one in the next frame.
 /// @return What there is.
-[[nodiscard]] WSModGlowUse wsmod_surface_glow_bind(ID3D11DeviceContext* context, bool wanted);
+WSModGlowUse wsmod_surface_glow_bind(ID3D11DeviceContext* context);
 
 /// Call after that draw.
 ///
@@ -55,7 +55,8 @@ void wsmod_surface_glow_unbind(ID3D11DeviceContext* context);
 /// Call at the end of each frame, before it is shown: clears the surfaces for the next.
 ///
 /// @param context  The game's immediate context.
-void wsmod_surface_glow_frame_end(ID3D11DeviceContext* context);
+/// @param wanted   Take a copy in the next.
+void wsmod_surface_glow_frame_end(ID3D11DeviceContext* context, bool wanted);
 
 /// Call when the game makes another device: the copy is the old one's.
 void wsmod_surface_glow_device_lost();

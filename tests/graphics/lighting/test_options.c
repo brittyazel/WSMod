@@ -59,7 +59,7 @@ static void test_look() {
             options.keep_hue_percent == 20 && options.room_glow_start_percent == 100 &&
             options.lamp_most_percent == 125 &&
             options.lamp_least_percent == 25 && options.lamp_reach_percent == 115 &&
-            options.bloom_limit_percent == 200);
+            options.bloom_limit_percent == 200 && options.halo_percent == 200);
     }
 }
 
@@ -80,6 +80,8 @@ static void test_lights() {
     CHECK(tune_rejects("sun_shine_percent = 2001\n", "sun_shine_percent"));
     CHECK(tune_rejects("bloom_limit_percent = 99\n", "bloom_limit_percent"));
     CHECK(tune_rejects("bloom_limit_percent = 401\n", "bloom_limit_percent"));
+    CHECK(tune_rejects("halo_percent = 99\n", "halo_percent"));
+    CHECK(tune_rejects("halo_percent = 401\n", "halo_percent"));
     CHECK(tune_rejects("debug_tune = yes\n", "debug_tune"));
     static const char all[] =
         "sun_from_sky_percent = 0\nlamp_most_percent = 300\nlamp_least_percent = 0\n"
@@ -105,7 +107,7 @@ static void test_lights() {
     CHECK(strcmp(said, "sun_from_sky_percent 0, moon_saturation_percent 80, sky_brightness_percent 60, "
         "sky_haze_percent 40, keep_hue_percent 40, sun_shine_percent 250, room_to_shade_percent 40, "
         "room_glow_start_percent 35, ground_most_percent 110, lamp_most_percent 300, lamp_least_percent 0, "
-        "lamp_reach_percent 125, bloom_limit_percent 300, hdr_paper_white_nits 0, hdr_peak_nits 0, "
+        "lamp_reach_percent 125, bloom_limit_percent 300, halo_percent 0, hdr_paper_white_nits 0, hdr_peak_nits 0, "
         "hdr_expand_percent 250, hdr_expand_from_percent 70, hdr_glow_percent 0") == 0);
     char no_room[24];
     wsmod_lighting_options_say(&options, no_room, sizeof no_room);
@@ -133,12 +135,14 @@ static void test_tune() {
 /// The shaders' constants: percentages as shares of white; and the game's own picture cut off at white everywhere, with
 /// no hue kept past it, whatever is set.
 static void test_constants() {
-    const WSModLightingOptions options = {.keep_hue_percent = 75, .bloom_limit_percent = 250};
+    const WSModLightingOptions options = {.keep_hue_percent = 75, .bloom_limit_percent = 250, .halo_percent = 150};
     const WSModLightingConstants constants = wsmod_lighting_constants(&options, false, 1.0f, 1.0f);
-    CHECK(constants.keep_hue == 0.75f && constants.bloom_limit == 2.5f && constants.light_limit > 65504.0f);
+    CHECK(constants.keep_hue == 0.75f && constants.bloom_limit == 2.5f && constants.halo == 1.5f &&
+        constants.light_limit > 65504.0f);
 
     const WSModLightingConstants original = wsmod_lighting_constants(&options, true, 1.0f, 1.0f);
-    CHECK(original.keep_hue == 0.0f && original.bloom_limit == 1.0f && original.sky_brightness == 1.0f &&
+    CHECK(original.keep_hue == 0.0f && original.halo == 1.0f && original.bloom_limit == 1.0f &&
+        original.sky_brightness == 1.0f &&
         original.light_limit == 1.0f);
 
     // a bright sky is dimmed by the day alone, however bright the night's is

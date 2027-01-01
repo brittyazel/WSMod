@@ -54,7 +54,7 @@ static const uint8_t SKY_CHECKSUMS[SKY_SHADERS][WSMOD_DXBC_CHECKSUM_SIZE] = {
 /// shaders use (they use 0 to 3 and 13). In 13 it was the color DefaultPS clears a picture to: portraits were lit on
 /// top of it and came out white.
 static constexpr UINT SETTINGS_SLOT = 12;
-static_assert(sizeof(WSModLightingConstants) == 32, "lighting.hlsl's `settings` is two rows of four floats");
+static_assert(sizeof(WSModLightingConstants) == 48, "lighting.hlsl's `settings` is three rows of four floats");
 
 static ID3D11PixelShader* g_shaders[WSMOD_PASSES]; ///< Ours; nullptr: could not be made.
 static WSModLightingConstants g_constants; ///< What g_settings holds.

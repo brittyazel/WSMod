@@ -65,7 +65,8 @@ void wsmod_surface_glow_drawn(ID3D11DeviceContext* context) {
             WSMOD_RELEASE(device);
             g_failed = !made;
             wsmod_log("lighting: what glows by itself %s (%ux%u)",
-                      made ? "is shown brighter in HDR" : "cannot be told: no copy of the surfaces", desc.Width, desc.Height);
+                      made ? "has halos, and is brighter in HDR" : "cannot be told: no copy of the surfaces",
+                      desc.Width, desc.Height);
         }
         if (!g_failed) {
             ID3D11DeviceContext_CopyResource(context, (ID3D11Resource*)g_copy, (ID3D11Resource*)texture);
@@ -76,8 +77,17 @@ void wsmod_surface_glow_drawn(ID3D11DeviceContext* context) {
     WSMOD_RELEASE(surfaces);
 }
 
+/// Only what has no old surfaces in it.
+WSModGlowUse wsmod_surface_glow_bind(ID3D11DeviceContext* context) {
+    if (!g_taken || !g_cleared) {
+        return WSMOD_GLOW_NONE;
+    }
+    ID3D11DeviceContext_PSSetShaderResources(context, GLOW_SLOT, 1, &g_copy_view);
+    return g_view.on ? WSMOD_GLOW_ALONE : WSMOD_GLOW_RAISED;
+}
+
 /// Looks for the switch too.
-WSModGlowUse wsmod_surface_glow_bind(ID3D11DeviceContext* context, const bool wanted) {
+void wsmod_surface_glow_frame_end(ID3D11DeviceContext* context, const bool wanted) {
     if (!g_view_known) {
         g_view_known = true;
         (void)wsmod_file_switch_init(&g_view, "wsmod\\glow_view");
@@ -85,18 +95,8 @@ WSModGlowUse wsmod_surface_glow_bind(ID3D11DeviceContext* context, const bool wa
     (void)wsmod_file_switch_follow(&g_view, GetTickCount64(),
                                    "lighting: only what glows is shown (wsmod\\glow_view is there)",
                                    "lighting: the whole picture is shown again");
-    const bool taken = g_taken && g_cleared;
     g_taken = false;
     g_wanted = wanted || g_view.on;
-    if (!taken) {
-        return WSMOD_GLOW_NONE;
-    }
-    ID3D11DeviceContext_PSSetShaderResources(context, GLOW_SLOT, 1, &g_copy_view);
-    return g_view.on ? WSMOD_GLOW_ALONE : WSMOD_GLOW_RAISED;
-}
-
-/// Only while it is of use.
-void wsmod_surface_glow_frame_end(ID3D11DeviceContext* context) {
     g_cleared = g_wanted && g_surfaces;
     if (g_cleared) {
         static constexpr FLOAT NOTHING[4] = {};
