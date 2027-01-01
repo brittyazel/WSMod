@@ -18,6 +18,8 @@
 #include "platform/d3d11/pass_state.h"
 #include "platform/d3d11/textures.h"
 
+#include "platform/game/world.h"
+
 #include <string.h>
 
 /// A stand-in object: its methods first, as Direct3D's.
@@ -70,6 +72,14 @@ static Thing* make() {
 }
 
 // what the filter uses of the rest of WSMod
+
+/// The world's scene, of which only the view distance is read.
+alignas(float) static uint8_t g_scene[0x100];
+static bool g_in_world = true;
+
+const uint8_t* wsmod_world_scene() {
+    return g_in_world ? g_scene : nullptr;
+}
 
 /// Does nothing.
 int wsmod_shadow_cost_begin([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] WSModShadowCostKind kind) {
@@ -295,6 +305,7 @@ static void STDMETHODCALLTYPE set_blend([[maybe_unused]] ID3D11DeviceContext* co
                                         [[maybe_unused]] ID3D11BlendState* blend,
                                         [[maybe_unused]] const FLOAT factor[4], [[maybe_unused]] UINT mask) {}
 
+static float g_sent_far_gone = -1.0f; // the same for from how far on nothing casts a shadow
 static float g_sent_sunlight = -1.0f; // the sunlight in the filter's settings as they were last sent
 
 /// Notes the sunlight sent.
@@ -303,8 +314,10 @@ static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* conte
                                      [[maybe_unused]] const D3D11_BOX* box, const void* data,
                                      [[maybe_unused]] UINT row, [[maybe_unused]] UINT slice) {
     static constexpr size_t SUNLIGHT_AT = 3; // cbuffer Filter in shadow_filter.hlsl
+    static constexpr size_t FAR_GONE_AT = 26;
     const float* values = data;
     g_sent_sunlight = values[SUNLIGHT_AT];
+    g_sent_far_gone = values[FAR_GONE_AT];
 }
 
 /// A lighting draw: the filter's three passes run.
@@ -351,6 +364,14 @@ int main() {
     wsmod_shadow_filter_set_sunlight(0.25f);
     light();
     CHECK(g_sent_sunlight == 0.25f && g_plain_bound);
+    // what is far off casts a shadow as far as the game surely has it in its map, and all does where that is not known
+    static constexpr float VIEW_M = 600.0f;
+    memcpy(g_scene + WSMOD_SCENE_VIEW_DISTANCE, &VIEW_M, sizeof VIEW_M);
+    light();
+    CHECK(g_sent_far_gone == 520.0f);
+    g_in_world = false;
+    light();
+    CHECK(g_sent_far_gone == 0.0f);
     // a sampler that compares the other way around is not this game's: its own filter stays, and ours comes back with
     // the one that is
     const WSModShadowFilterMaps none = {};

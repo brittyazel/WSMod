@@ -22,6 +22,7 @@
 #include "graphics/lighting/lighting_shaders.h"
 #include "graphics/lighting/options.h"
 #include "graphics/lod/lod_shaders.h"
+#include "graphics/shadows/shadow_filter_shaders.h"
 #include "graphics/ssao/ssao_shaders.h"
 #pragma GCC diagnostic pop
 
@@ -680,6 +681,118 @@ static void test_light_rises() {
     g_everywhere = false;
 }
 
+// shadows' filter: level ground seen from above, with something level over all of it
+
+static constexpr float MAP_DEPTH_PER_M = 0.001f; ///< Of height.
+static constexpr float MAP_UV_PER_M = 1.0f / 218.0f;
+static constexpr float LIGHT_SLANT = 2.14f; ///< Meters over the ground for each down: a moon 25 degrees up.
+static float g_over_m; ///< How high what casts the shadow is.
+static float g_stored; ///< The light left by the shade the game has stored in the ground: 1 is none.
+static float g_said[4]; ///< What the pass before made of the block.
+
+/// The scene's depth: the same all over.
+static void level_depth([[maybe_unused]] const float at[3], [[maybe_unused]] const bool pixel, float out[4]) {
+    out[0] = 0.5f;
+}
+
+/// The game's shadow map. (The ground is at half of its depth.)
+static void level_map([[maybe_unused]] const float at[3], [[maybe_unused]] const bool pixel, float out[4]) {
+    out[0] = 0.5f - g_over_m * MAP_DEPTH_PER_M;
+}
+
+/// The surface, whose third number is the stored shade.
+static void stored_shade([[maybe_unused]] const float at[3], [[maybe_unused]] const bool pixel, float out[4]) {
+    out[2] = g_stored;
+}
+
+/// The blocks.
+static void said_blocks([[maybe_unused]] const float at[3], [[maybe_unused]] const bool pixel, float out[4]) {
+    memcpy(out, g_said, sizeof g_said);
+}
+
+/// How much of the light is left under something, by the filter's passes one after the other.
+///
+/// @param over_m      How high it is.
+/// @param far_gone_m  From how far over the ground nothing casts a shadow any more.
+/// @param away_m      How far away the ground is.
+/// @param ends_m      How far away shadows end.
+/// @return From 0 to 1.
+static float left_from(const float over_m, const float far_gone_m, const float away_m, const float ends_m) {
+    const float camera[3][4] = {{1.0f / 64.0f, 1.0f / 64.0f}, {1.0f, 1.0f, -0.5f, -0.5f}, {away_m, 0.0f, 1.0f}};
+    const float light[15][4] = { // (up is the third axis: the view is straight down)
+            [11] = {MAP_UV_PER_M, 0.0f, MAP_UV_PER_M * LIGHT_SLANT, 0.5f + MAP_UV_PER_M * LIGHT_SLANT * away_m},
+            [12] = {0.0f, MAP_UV_PER_M, 0.0f, 0.5f},
+            [13] = {0.0f, 0.0f, -MAP_DEPTH_PER_M, 0.5f - away_m * MAP_DEPTH_PER_M},
+            [14] = {[3] = 1.0f / (ends_m * ends_m)},
+        };
+    // laid out as FilterSettings (shadow_filter.c): the radius and its growth, the widest, the sunlight, ...
+    const float filter[28] = {
+            0.01f, 0.005f, 0.4f, 1.0f, 0.1f, 3.0f, [18] = 0.0f, [22] = 1.0f / (ends_m * ends_m), [26] = far_gone_m,
+        };
+    g_over_m = over_m;
+    ShaderRunSetup setup = {
+            .buffers = {camera[0], light[0], filter}, .buffer_rows = {3, 15, 7},
+            .textures = {[2] = stored_shade, [3] = level_depth, [9] = level_map, [13] = said_blocks},
+            .sizes = {[2] = {64.0f, 64.0f}, [3] = {64.0f, 64.0f}, [9] = {4096.0f, 4096.0f}, [13] = {16.0f, 16.0f}},
+        };
+    const int block = shader_run_input(shadows_blocks_ps, sizeof shadows_blocks_ps, "SV_Position", 0, nullptr);
+    CHECK(block >= 0);
+    setup.in[block][0] = 8.5f;
+    setup.in[block][1] = 8.5f;
+    ShaderRunResult result;
+    RUN(shadows_blocks_ps, &setup, &result);
+    memcpy(g_said, result.out[0], sizeof g_said);
+    const int place = shader_run_input(shadows_filter_ps, sizeof shadows_filter_ps, "SV_Position", 0, nullptr);
+    CHECK(place >= 0);
+    setup.in[place][0] = 34.5f;
+    setup.in[place][1] = 34.5f;
+    RUN(shadows_filter_ps, &setup, &result);
+    return result.out[0][0];
+}
+
+/// The same right below the camera, far within where shadows end.
+static float left_under(const float over_m, const float far_gone_m) {
+    return left_from(over_m, far_gone_m, 10.0f, 1000.0f);
+}
+
+/// Near the camera the light is what our shadows leave, whatever shade is stored in the ground; where they end it is the
+/// stored shade; and on the way there it goes from one to the other without a line.
+static void test_stored_shade() {
+    static constexpr float ENDS_M = 70.0f;
+    for (int shaded = 0; shaded < 2; shaded++) {
+        const float over_m = shaded ? 20.0f : 0.0f; // (at 0 nothing is there but the ground)
+        g_stored = shaded ? 1.0f : 0.0f;
+        const float near_by = shaded ? 0.0f : 1.0f;
+        CHECK(near(left_from(over_m, 0.0f, 10.0f, ENDS_M), near_by, 1e-3f));
+        CHECK(near(left_from(over_m, 0.0f, 27.0f, ENDS_M), near_by, 1e-3f));
+        CHECK(near(left_from(over_m, 0.0f, 49.0f, ENDS_M), 0.5f, 0.02f));
+        CHECK(near(left_from(over_m, 0.0f, 69.9f, ENDS_M), g_stored, 1e-2f));
+        float last = near_by;
+        for (float away_m = 20.0f; away_m < 70.0f; away_m += 1.0f) {
+            const float left = left_from(over_m, 0.0f, away_m, ENDS_M);
+            CHECK(fabsf(left - last) < 0.04f); // a meter's share
+            last = left;
+        }
+    }
+    g_stored = 0.0f;
+}
+
+/// What is far off in the light's way has no shadow any more before the game takes it out of its map, and on the way
+/// there its shadow fades without a step.
+static void test_far_casters() {
+    static constexpr float GONE_M = 520.0f; // 243 m up
+    CHECK(left_under(20.0f, GONE_M) == 0.0f && left_under(190.0f, GONE_M) == 0.0f);
+    CHECK(left_under(245.0f, GONE_M) == 1.0f && left_under(320.0f, GONE_M) == 1.0f);
+    CHECK(near(left_under(218.7f, GONE_M), 0.5f, 0.05f));
+    CHECK(left_under(320.0f, 0.0f) == 0.0f); // the view distance is not known
+    float last = 0.0f;
+    for (float over_m = 180.0f; over_m < 260.0f; over_m += 1.0f) {
+        const float left = left_under(over_m, GONE_M);
+        CHECK(left >= last && left - last < 0.04f);
+        last = left;
+    }
+}
+
 /// Runs every test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -694,5 +807,7 @@ int main() {
     test_nits();
     test_same_without_hdr();
     test_light_rises();
+    test_far_casters();
+    test_stored_shade();
     return check_report();
 }

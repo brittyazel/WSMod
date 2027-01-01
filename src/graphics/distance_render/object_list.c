@@ -39,9 +39,8 @@ static constexpr uint32_t SOLIDITY_RVA = 0x36462f;
 static constexpr uint32_t SOLID_RVA = 0x364720;
 #define SOLID "F3 0F 5F DA 41 0F 2F DA 76 38 48 8B 4B 30"
 
-/// What a scene has where: the view distance; which kind of view is drawn (1: the camera's); how large a meter is on
+/// What a scene has where: which kind of view is drawn (1: the camera's); how large a meter is on
 /// the screen; and whether sizes there count (0: no, the shadow map's view).
-static constexpr size_t SCENE_VIEW_DISTANCE = 0x88;
 static constexpr size_t SCENE_VIEW = 0x1818;
 static constexpr int32_t CAMERA_VIEW = 1;
 static constexpr size_t SCENE_SCALE = 0x514;
@@ -459,11 +458,11 @@ static void list_squares_detour(uint8_t* scene) {
         g_real_list_squares(scene);
         return;
     }
-    const float view_m = wsmod_float_at(scene, SCENE_VIEW_DISTANCE);
+    const float view_m = wsmod_float_at(scene, WSMOD_SCENE_VIEW_DISTANCE);
     const float listed_m = view_m + LIST_MORE_M;
-    memcpy(scene + SCENE_VIEW_DISTANCE, &listed_m, sizeof listed_m);
+    memcpy(scene + WSMOD_SCENE_VIEW_DISTANCE, &listed_m, sizeof listed_m);
     g_real_list_squares(scene);
-    memcpy(scene + SCENE_VIEW_DISTANCE, &view_m, sizeof view_m);
+    memcpy(scene + WSMOD_SCENE_VIEW_DISTANCE, &view_m, sizeof view_m);
     note_late(scene);
 
     WSModViewpoint from = {};
@@ -538,7 +537,7 @@ void wsmod_object_list_frame(const uint8_t* scene) {
     if (per_radius > 0.0f) {
         g_reach.per_radius = per_radius; // else the last: another view than the camera's may have been drawn last
     }
-    const float view_m = g_installed && scene ? wsmod_float_at(scene, SCENE_VIEW_DISTANCE) : 0.0f;
+    const float view_m = g_installed && scene ? wsmod_float_at(scene, WSMOD_SCENE_VIEW_DISTANCE) : 0.0f;
     if (!(g_reach.per_radius > 0.0f) || !(view_m > 0.0f)) {
         g_scene = nullptr;
         g_views.count = 0;

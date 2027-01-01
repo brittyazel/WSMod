@@ -16,22 +16,29 @@ static constexpr size_t SIGNATURE_ENTRY = 24;
 static constexpr uint32_t MOST_TEMPS = 64;
 static constexpr uint32_t MOST_STEPS = 200000; ///< Of one run: a loop that does not end, else.
 static constexpr uint32_t MOST_LOOPS = 8;
+static constexpr uint32_t MOST_LISTS = 8; ///< Temporaries that are looked up by a number,
+static constexpr uint32_t MOST_LISTED = 32; ///< and how many each has.
 
 /// The instructions, by the compiler's numbers.
 typedef enum {
     OP_ADD = 0, OP_AND = 1, OP_BREAK = 2, OP_BREAKC = 3, OP_DISCARD = 13, OP_DIV = 14, OP_DP2 = 15, OP_DP3 = 16,
     OP_DP4 = 17, OP_ELSE = 18, OP_ENDIF = 21, OP_ENDLOOP = 22, OP_EQ = 24, OP_EXP = 25, OP_FRC = 26, OP_FTOI = 27,
-    OP_FTOU = 28, OP_GE = 29, OP_IADD = 30, OP_IF = 31, OP_IEQ = 32, OP_IGE = 33, OP_ILT = 34, OP_IMAD = 35, OP_IMAX = 36,
+    OP_FTOU = 28, OP_GE = 29, OP_IADD = 30, OP_IF = 31, OP_IEQ = 32, OP_IGE = 33, OP_ILT = 34, OP_IMAD = 35,
+    OP_IMAX = 36,
     OP_IMIN = 37, OP_IMUL = 38, OP_INE = 39, OP_INEG = 40, OP_ISHL = 41, OP_ISHR = 42, OP_ITOF = 43, OP_LD = 45,
     OP_LOG = 47, OP_LOOP = 48, OP_LT = 49, OP_MAD = 50, OP_MIN = 51, OP_MAX = 52, OP_CUSTOM = 53, OP_MOV = 54,
     OP_MOVC = 55, OP_MUL = 56, OP_NE = 57, OP_NOP = 58, OP_NOT = 59, OP_OR = 60, OP_RESINFO = 61, OP_RET = 62,
-    OP_ROUND_NE = 64, OP_ROUND_NI = 65, OP_ROUND_PI = 66, OP_ROUND_Z = 67, OP_RSQ = 68, OP_SAMPLE = 69, OP_SAMPLE_L = 72,
-    OP_SAMPLE_B = 74, OP_SQRT = 75, OP_ULT = 79, OP_UGE = 80, OP_USHR = 85, OP_UTOF = 86, OP_FIRST_DECLARATION = 88,
-    OP_LAST_DECLARATION = 106, OP_FIRST_LATER_DECLARATION = 143, OP_LAST_LATER_DECLARATION = 162,
+    OP_ROUND_NE = 64, OP_ROUND_NI = 65, OP_ROUND_PI = 66, OP_ROUND_Z = 67, OP_RSQ = 68,
+    OP_SAMPLE = 69, OP_SAMPLE_C_LZ = 71, OP_SAMPLE_L = 72,
+    OP_SAMPLE_B = 74, OP_SQRT = 75, OP_SINCOS = 77, OP_ULT = 79, OP_UGE = 80, OP_USHR = 85, OP_UTOF = 86,
+    OP_FIRST_DECLARATION = 88,
+    OP_LAST_DECLARATION = 106, OP_GATHER4 = 109, OP_BFI = 140,
+    OP_FIRST_LATER_DECLARATION = 143, OP_LAST_LATER_DECLARATION = 162,
 } Opcode;
 
 /// Where an operand is.
-typedef enum { IN_TEMP = 0, IN_INPUT = 1, IN_OUTPUT = 2, IN_NUMBERS = 4, IN_TEXTURE = 7, IN_BUFFER = 8 } Place;
+typedef enum { IN_TEMP = 0, IN_INPUT = 1, IN_OUTPUT = 2, IN_LIST = 3,
+    IN_NUMBERS = 4, IN_TEXTURE = 7, IN_BUFFER = 8, IN_TABLE = 9 } Place;
 
 /// What is so, as a number.
 static constexpr uint32_t YES = 0xffffffff;
@@ -59,6 +66,9 @@ typedef struct {
     const ShaderRunSetup* setup;
     ShaderRunResult* result;
     Four temps[MOST_TEMPS];
+    Four lists[MOST_LISTS][MOST_LISTED];
+    const uint32_t* table; ///< The shader's own numbers, four to a row; nullptr: it has none.
+    uint32_t table_rows;
     const uint32_t* code;
     size_t count; ///< Of its words.
     bool failed;
@@ -122,6 +132,8 @@ static void fail(Run* run, const char* what, const uint32_t number) {
     run->failed = true;
 }
 
+static Four value_of(Run* run, const Operand* operand, bool whole);
+
 /// Reads an operand.
 ///
 /// @param run  The run.
@@ -153,11 +165,16 @@ static Operand read_operand(Run* run, size_t* at) {
         return operand;
     }
     for (uint32_t i = 0; i < dimensions; i++) {
-        if ((token >> (22 + i * 3) & 7) != 0 || i >= 2) {
-            fail(run, "an index of kind", token >> (22 + i * 3) & 7);
+        const uint32_t kind = token >> (22 + i * 3) & 7; // 0: a number, 2: a register's, 3: both added up
+        if ((kind != 0 && kind != 2 && kind != 3) || i >= 2) {
+            fail(run, "an index of kind", kind);
             return operand;
         }
-        operand.index[i] = run->code[(*at)++];
+        operand.index[i] = kind != 2 ? run->code[(*at)++] : 0;
+        if (kind != 0) {
+            const Operand by = read_operand(run, at);
+            operand.index[i] += value_of(run, &by, true).u[0];
+        }
     }
     return operand;
 }
@@ -184,6 +201,14 @@ static Four value_of(Run* run, const Operand* operand, const bool whole) {
     case IN_BUFFER:
         if (index < SHADER_RUN_BUFFERS && operand->index[1] < run->setup->buffer_rows[index]) {
             memcpy(&all, run->setup->buffers[index] + operand->index[1] * 4u, sizeof all);
+        }
+        break;
+    case IN_LIST:
+        all = run->lists[index % MOST_LISTS][operand->index[1] % MOST_LISTED];
+        break;
+    case IN_TABLE:
+        if (index < run->table_rows) {
+            memcpy(&all, run->table + index * 4u, sizeof all);
         }
         break;
     case IN_OUTPUT:
@@ -217,6 +242,9 @@ static void write(Run* run, const Operand* operand, const Four* value, const boo
     if (operand->place == IN_TEMP) {
         to = &run->temps[operand->index[0] % MOST_TEMPS];
     }
+    else if (operand->place == IN_LIST) {
+        to = &run->lists[operand->index[0] % MOST_LISTS][operand->index[1] % MOST_LISTED];
+    }
     else if (operand->place == IN_OUTPUT) {
         to = (Four*)&run->result->out[operand->index[0] % SHADER_RUN_VALUES];
     }
@@ -245,6 +273,32 @@ static Four look_up(const Run* run, const Operand* texture, const float at[3], c
     const bool outside = pixel && (at[0] < 0.0f || at[1] < 0.0f || at[0] >= size[0] || at[1] >= size[1]);
     if (run->setup->textures[slot] && !outside) {
         run->setup->textures[slot](at, pixel, seen.f);
+    }
+    Four turned;
+    for (uint32_t i = 0; i < 4; i++) {
+        turned.u[i] = seen.u[texture->from[i]];
+    }
+    return turned;
+}
+
+/// The first number of the four pixels around a place, from the lower left one on against the clock.
+///
+/// @param run      The run.
+/// @param texture  The operand that names it.
+/// @param at       Where.
+/// @return They, in the operand's order.
+static Four gather(const Run* run, const Operand* texture, const float at[3]) {
+    static constexpr float ACROSS[4] = {0.0f, 1.0f, 1.0f, 0.0f};
+    static constexpr float DOWN[4] = {1.0f, 1.0f, 0.0f, 0.0f};
+    const float* size = run->setup->sizes[texture->index[0] % SHADER_RUN_TEXTURES];
+    Operand first = *texture;
+    memset(first.from, 0, sizeof first.from);
+    Four seen = {};
+    for (uint32_t i = 0; i < 4; i++) {
+        const float x = floorf(at[0] * size[0] - 0.5f) + ACROSS[i];
+        const float y = floorf(at[1] * size[1] - 0.5f) + DOWN[i];
+        const float pixel[3] = {fminf(fmaxf(x, 0.0f), size[0] - 1.0f), fminf(fmaxf(y, 0.0f), size[1] - 1.0f), 0.0f};
+        seen.f[i] = look_up(run, &first, pixel, true).f[0];
     }
     Four turned;
     for (uint32_t i = 0; i < 4; i++) {
@@ -333,7 +387,8 @@ static bool one_by_one(const Opcode op, const Four* a, const Four* b, const Four
 /// Whether an instruction's numbers are whole ones.
 static bool is_whole(const Opcode op) {
     return (op >= OP_IADD && op <= OP_ITOF && op != OP_IF) || op == OP_ULT || op == OP_UGE || op == OP_USHR ||
-        op == OP_UTOF || op == OP_AND || op == OP_OR || op == OP_NOT || op == OP_LD;
+        op == OP_UTOF || op == OP_AND || op == OP_OR || op == OP_NOT || op == OP_LD ||
+        op == OP_BFI;
 }
 
 /// How many operands an instruction has after its target.
@@ -341,10 +396,14 @@ static int operands_of(const Opcode op) {
     switch (op) {
     case OP_MAD: case OP_MOVC: case OP_IMAD: case OP_SAMPLE:
         return 3;
-    case OP_SAMPLE_L: case OP_SAMPLE_B:
+    case OP_GATHER4:
+        return 3;
+    case OP_SAMPLE_L: case OP_SAMPLE_B: case OP_SAMPLE_C_LZ: case OP_BFI:
         return 4;
-    case OP_FRC: case OP_EXP: case OP_LOG: case OP_SQRT: case OP_RSQ: case OP_ROUND_NE: case OP_ROUND_NI: case OP_ROUND_PI:
-    case OP_ROUND_Z: case OP_ITOF: case OP_UTOF: case OP_FTOI: case OP_FTOU: case OP_INEG: case OP_NOT: case OP_MOV:
+    case OP_FRC: case OP_EXP: case OP_LOG: case OP_SQRT: case OP_RSQ: case OP_ROUND_NE: case OP_ROUND_NI:
+    case OP_ROUND_PI:
+    case OP_ROUND_Z: case OP_ITOF: case OP_UTOF: case OP_FTOI: case OP_FTOU: case OP_INEG: case OP_NOT:
+    case OP_MOV: case OP_SINCOS:
         return 1;
     default:
         return 2;
@@ -390,8 +449,8 @@ static size_t skip(const Run* run, size_t at, const bool half, const bool loop) 
 static void work_out(Run* run, const Opcode op, const uint32_t token, size_t at, const int32_t shift[2]) {
     const Operand target = read_operand(run, &at);
     Operand second = {};
-    if (op == OP_IMUL) {
-        second = read_operand(run, &at); // the first has the upper half
+    if (op == OP_IMUL || op == OP_SINCOS) {
+        second = read_operand(run, &at); // the first has the upper half, or the sine
     }
     Four values[4] = {};
     Operand operands[4] = {};
@@ -399,7 +458,7 @@ static void work_out(Run* run, const Opcode op, const uint32_t token, size_t at,
     for (int i = 0; i < count; i++) {
         operands[i] = read_operand(run, &at);
         const bool names = i > 0 && (op == OP_LD || op == OP_RESINFO || op == OP_SAMPLE || op == OP_SAMPLE_L ||
-            op == OP_SAMPLE_B) && i < 3 && operands[i].place >= (Place)6 && operands[i].place <= IN_TEXTURE;
+            op == OP_SAMPLE_B || op == OP_SAMPLE_C_LZ || op == OP_GATHER4) && i < 3 && operands[i].place >= (Place)6 && operands[i].place <= IN_TEXTURE;
         if (!names) {
             values[i] = value_of(run, &operands[i], is_whole(op));
         }
@@ -416,6 +475,13 @@ static void work_out(Run* run, const Opcode op, const uint32_t token, size_t at,
     else if (op == OP_SAMPLE || op == OP_SAMPLE_L || op == OP_SAMPLE_B) {
         made = look_up(run, &operands[1], values[0].f, false);
     }
+    else if (op == OP_SAMPLE_C_LZ) { // lit where nothing is nearer
+        const float lit = values[3].f[0] <= look_up(run, &operands[1], values[0].f, false).f[0] ? 1.0f : 0.0f;
+        made = (Four){.f = {lit, lit, lit, lit}};
+    }
+    else if (op == OP_GATHER4) {
+        made = gather(run, &operands[1], values[0].f);
+    }
     else if (op == OP_RESINFO) {
         const float* size = run->setup->sizes[operands[1].index[0] % SHADER_RUN_TEXTURES];
         const Four all = {.f = {size[0], size[1], 0.0f, 1.0f}};
@@ -424,6 +490,21 @@ static void work_out(Run* run, const Opcode op, const uint32_t token, size_t at,
             const float number = all.f[operands[1].from[i]];
             made.u[i] = whole ? (uint32_t)number : (const Four){.f = {number}}.u[0];
         }
+    }
+    else if (op == OP_BFI) { // some bits of the last are those of the third
+        for (int i = 0; i < 4; i++) {
+            const uint32_t place = values[1].u[i] & 31;
+            const uint32_t bits = ((1u << (values[0].u[i] & 31)) - 1) << place;
+            made.u[i] = (values[2].u[i] << place & bits) | (values[3].u[i] & ~bits);
+        }
+    }
+    else if (op == OP_SINCOS) {
+        Four cosines;
+        for (int i = 0; i < 4; i++) {
+            made.f[i] = sinf(values[0].f[i]);
+            cosines.f[i] = cosf(values[0].f[i]);
+        }
+        write(run, &second, &cosines, false);
     }
     else if (op == OP_IMUL) {
         for (int i = 0; i < 4; i++) {
@@ -483,6 +564,10 @@ bool shader_run(const void* bytecode, const size_t size, const ShaderRunSetup* s
                 shift[0] = (int32_t)(more << 19) >> 28;
                 shift[1] = (int32_t)(more << 15) >> 28;
             }
+        }
+        if (op == OP_CUSTOM && token >> 11 == 3) {
+            run.table = &code[at + 2];
+            run.table_rows = (code[at + 1] - 2) / 4;
         }
         at = next;
         if (steps > MOST_STEPS) {

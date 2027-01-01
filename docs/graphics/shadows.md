@@ -44,6 +44,12 @@ shimmer (`close_up`), and fade out along their sides.
   its height until the player is more than 8 m from it: it moved with every jump once, and hard lines with it.
 - **What stands in the shade** is given its shadow for as long as the scenery's map is drawn (`game/scene_view`).
 
+- **What is far off casts a weaker shadow**, in the game's map. The game takes a thing out of it once it is as far away
+  as the view distance. With a low moon a rock that floats 300 m up and 600 m away shaded all around the player, and a
+  single step took that shadow away. So a shadow fades with how far over the ground what casts it is (its height times
+  the light's slant), from four fifths of the view distance less how far shadows show, to nothing at that. It goes by the thing
+  and the ground alone, so nothing changes as the player walks.
+
 ## Every second frame
 
 The game's map is drawn in one frame and used again in the next (`shadow_reuse`, `reuse_rule`). It lies still in the
@@ -102,6 +108,11 @@ uses, and shadows are as sharp at any distance. But they end where the game's ma
 
 - at 4096, 96 m or more ahead of the camera, whichever way it looks (on a 21:9 screen);
 - at 2048, 50 m (on a 16:9 screen), so more than that needs the game's largest map.
+
+Beyond that the ground has the shade that the game has stored in it, made for its own light and never turned. With a sun
+or moon that moves the two do not agree, and where one went over into the other in the last few meters a line in the
+grass went along with the camera. So ours go over into it from 28 m to 70 m, at the default. The characters' do not: they
+have no stored shade, and show as far as ever.
 
 On water the game's own lookup stays: shadows on its surface end at the game's distance, and the characters near the
 player cast none on it, only on the ground under it.

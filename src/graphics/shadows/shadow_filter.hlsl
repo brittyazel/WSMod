@@ -2,8 +2,8 @@
 //
 // Every shadowed LightSunSkyPS variant takes its shadow as lerp(its 3x3 lookup, G-buffer t2.z, fade), fade = (|view
 // position|^2 * cb1[14].w)^2, and skips the lookup altogether once fade reaches 1; t2.z (a shadow baked into the
-// G-buffer, for beyond the reach) is read for nothing else. So filter_ps works out the shadow its own way, with the
-// game's fade toward t2.z, into a texture of ours (`shadow`); compose_ps writes it into the blue channel (t2.z) of a
+// G-buffer, for beyond the reach) is read for nothing else. So filter_ps works out the shadow its own way, with a
+// longer fade toward t2.z (STORED_FROM), into a texture of ours (`shadow`); compose_ps writes it into the blue channel (t2.z) of a
 // copy of the G-buffer texture (d3d11/lighting_gbuffer); and the lighting draw reads that copy as t2, with the cb1
 // whose fade never lets it look itself. The game's G-buffer is not touched.
 //
@@ -61,8 +61,21 @@ cbuffer Filter : register(b2) {
     float ambient_in_shade; // as `ambient`, for a character's shadow where it stands in another
     float sunk_m; // how far something has sunk since the map was drawn: as much nearer the light nothing shades
     float scenery_sunk_m; // the same for the scenery map
-    float2 unused;
+    float far_gone_m; // what casts from this far over the ground or further has no shadow (FAR_FROM); 0: it has
+    float unused;
 };
+
+// The game takes a thing out of its map once it is as far away as the view distance: with a low light a rock far up over
+// the land shaded all around the player, and one step took that away. So a shadow is weaker the further off what casts it
+// is, from this share of far_gone_m on, and is gone before the thing is. That goes by the thing and the ground alone:
+// it does not change as the player walks, and the fade can be short. (From half on, large things far off had hardly a
+// shadow.)
+#define FAR_FROM 0.8
+
+// Far away the ground shows the shade the game has stored in it, which never turns with the light, so near and far do not
+// agree. From this share of the way to where shadows end on ours go over into it: over the last fifth alone, as the game
+// has it, there was a line in the grass that went with the camera.
+#define STORED_FROM 0.4
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
 // (the same for the scenery map's shadows: WSMOD_SCENERY_HEIGHT_M and WSMOD_SCENERY_FADE_M)
@@ -183,6 +196,7 @@ struct Place {
     float most; // and the widest
     float shown; // how much of this map's shadow shows here (1 but at the map's sides, 0 outside)
     float2 sky; // a shadow takes sky light from what casts it up to .x meters above, and none from .y further
+    float2 far; // a shadow is whole from what is up to .x meters above, and gone from .y on (y 0: always whole)
     float cut; // 1: the map's top is cut off, so the shadow of what is near it fades out (SCENERY_TOP_FADE_M); 0: not
 };
 
@@ -199,6 +213,7 @@ struct Ground {
     float2 slope; // how the depth changes with uv
     float uv_per_m;
     float depth_per_m;
+    float slant; // how far over the ground the light goes for each meter down
     float3 normal;
 };
 
@@ -219,6 +234,7 @@ Ground ground_at(const int2 pixel, const float3 view) {
     const float3 up = normalize(light_z);
     ground.uv_per_m = 0.5 * (length(light_x - dot(light_x, up) * up) + length(light_y - dot(light_y, up) * up));
     ground.depth_per_m = length(light_z);
+    ground.slant = length(float2(dot(light_x, up), dot(light_y, up))) / ground.uv_per_m;
     // how the plane's depth changes with uv: the normal through the inverse transpose of the rows, whose determinant
     // cancels out
     ground.normal = geometry_normal(pixel, view);
@@ -262,6 +278,7 @@ Place place_in(const Ground ground, const float4 window, const float2 depth, con
     const float2 from_side = min(place.at.xy, 1 - place.at.xy);
     place.shown = saturate(min(from_side.x, from_side.y) * window.w);
     place.sky = sky;
+    place.far = 0;
     place.cut = 0;
     return place;
 }
@@ -309,6 +326,7 @@ Places places_at(const int2 pixel, const float3 view) {
                            DEPTH_STEP * (2 + steepness) + sunk_m * ground.depth_per_m, STEEPEST,
                            float2(radius_m, penumbra_per_m), LEAST_RADIUS_TEXELS,
                            float2(ambient_height_m, AMBIENT_FADE_M));
+    places.game.far = float2(FAR_FROM, 1) * far_gone_m / max(ground.slant, 0.01);
     scenery_map.GetDimensions(size.x, size.y);
     places.around = place_in(off_steep(ground, scenery_window.x * max(size.x, 1)), scenery_window, scenery_depth,
                              max(size.x, 1),
@@ -343,6 +361,15 @@ float takes_sky(const Place place, const float gap) {
     // (such a map's depth is 0 at its top)
     const float below_top_m = (place.at.z - gap) / place.depth_per_m;
     return by_height * lerp(1, smoothstep(0, SCENERY_TOP_FADE_M, below_top_m), place.cut);
+}
+
+/// How much of a shadow is left, by how far off what casts it is.
+///
+/// @param place  The place it falls on.
+/// @param gap    How far above the surface that is, in the map's depth.
+/// @return The share, 0-1.
+float near_enough(const Place place, const float gap) {
+    return place.far.y > 0 ? 1 - smoothstep(place.far.x, place.far.y, gap / place.depth_per_m) : 1;
 }
 
 /// How far above the surface's plane what a texel holds is.
@@ -434,11 +461,12 @@ float block_in(const Texture2D<float> map, const Place place, const float2 low, 
         const float4 lets_by = gap <= loose ? away : 1e9;
         hole = min(hole, min(min(lets_by.x, lets_by.y), min(lets_by.z, lets_by.w)));
     }
-    if (casting == 0 && !sparse) {
+    if ((casting == 0 || near_enough(place, lowest) <= 0) && !sparse) {
         return 0;
     }
     const float radius = min(place.radius + highest * place.grow, place.most);
-    if (hole > radius + BLOCK_REACH_TEXELS && place.shown >= 1 && !sparse) {
+    const bool whole = place.shown >= 1 && near_enough(place, highest) >= 1;
+    if (hole > radius + BLOCK_REACH_TEXELS && whole && !sparse) {
         const float nearest_share = takes_sky(place, lowest);
         const float furthest_share = takes_sky(place, highest);
         if (abs(nearest_share - furthest_share) < 0.02) {
@@ -664,7 +692,7 @@ float2 shadow_from(const Texture2D<float> map, const Place place, const float sa
             grainy = 1;
         }
     }
-    return float2(lerp(1, found.x, place.shown), takes_sky(place, found.y));
+    return float2(lerp(1, found.x, place.shown * near_enough(place, found.y)), takes_sky(place, found.y));
 }
 
 /// How lit a pixel is by each map, and how much of the shadow takes sky light by the caster's height.
@@ -699,16 +727,18 @@ Shares settled(const float3 said) {
 /// @param view    The pixel's view-space position.
 /// @return The shadow (1: lit), and the share of the sky light left.
 float2 result_of(const Shares shares, const float baked, const float3 view) {
-    float fade = dot(view, view) * faded_by();
-    fade = min(fade * fade, 1);
+    const float way = dot(view, view) * faded_by();
+    const float fade = min(way * way, 1);
+    const float stored = smoothstep(STORED_FROM, 1, sqrt(way));
     // what is high up fades out of the scenery's shadow in the sunlight too: it is in the game's map there
     const float around = 1 - (1 - shares.around.x) * shares.around.y;
-    const float lit = min(shares.game.x, min(shares.character, around));
+    const float lit = lerp(min(shares.game.x, around), baked, stored);
     const float taken = ambient * max((1 - shares.game.x) * shares.game.y, 1 - around);
     const float in_shade = 1 - min(shares.game.x, around);
     const float character_takes = lerp(ambient, ambient_in_shade, in_shade) * (1 - shares.character);
-    const float shadow_here = lerp(lit, baked, fade);
-    return float2(shadow_here, lerp(1 - max(taken, character_takes), 1, fade));
+    // (a character has no stored shade: its shadow is whole nearly as far as shadows go)
+    const float shadow_here = min(lit, lerp(shares.character, 1, fade));
+    return float2(shadow_here, 1 - max(taken * (1 - stored), character_takes * (1 - fade)));
 }
 
 /// The pixel's shadow, and the share of the sky light left (result_of), looked up in the maps only where the pixel's

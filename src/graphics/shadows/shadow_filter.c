@@ -17,7 +17,9 @@
 #include "../../platform/d3d11/lighting_gbuffer.h"
 #include "../../platform/d3d11/pass_state.h"
 #include "../../platform/d3d11/textures.h"
+#include "../../platform/game/world.h"
 #include "../../platform/log.h"
+#include "../../utils/fields.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -37,6 +39,7 @@
 
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
+static float g_distance_m; // how far from the camera shadows show
 static float g_sunlight = 1.0f; // how much of its light the sun or moon gives
 
 typedef struct {
@@ -58,7 +61,8 @@ typedef struct {
     float ambient_in_shade; // as ambient, for a character's shadow in another
     float sunk_m; // how far something has sunk since the game's map was drawn, and since the scenery map was
     float scenery_sunk_m;
-    float unused[2];
+    float far_gone_m; // from how far over the ground nothing casts a shadow any more; 0: all does
+    float unused;
 } FilterSettings; // filter_ps's and compose_ps's cbuffer Filter
 // a constant buffer's size must be a multiple of 16 bytes (Windows' D3D11 refuses others; DXVK does not)
 static_assert(sizeof(FilterSettings) % 16 == 0, "FilterSettings is a constant buffer: a multiple of 16 bytes");
@@ -216,6 +220,19 @@ void wsmod_shadow_filter_frame_end() {
     g_res.shadow_fresh = false;
 }
 
+/// How far off what casts a shadow may be: the game's map has it while it is within the view distance of the player, and
+/// its shadow shows as far from the camera as shadows do, which is a little behind them.
+///
+/// @return The distance over the ground, in meters; 0 if it is not known.
+static float far_gone() {
+    static constexpr float CAMERA_BEHIND_M = 10.0f;
+    const uint8_t* scene = wsmod_world_scene();
+    if (!scene) {
+        return 0.0f;
+    }
+    return fmaxf(wsmod_float_at(scene, WSMOD_SCENE_VIEW_DISTANCE) - g_distance_m - CAMERA_BEHIND_M, 0.0f);
+}
+
 /// The pixel-shader slots the filter's passes bind their own objects in: b2, t10-t13, and s10. (The
 /// maps are compared with the game's own sampler, s9.)
 static const WSModD3D11PassSlots PASS_SLOTS = {
@@ -247,6 +264,7 @@ static void run_passes(ID3D11DeviceContext* context, const WSModShadowFilterMaps
     memcpy(values.scenery_depth, maps->scenery.depth, sizeof values.scenery_depth);
     values.sunk_m = maps->sunk_m;
     values.scenery_sunk_m = maps->scenery.sunk_m;
+    values.far_gone_m = far_gone();
     if (!g_res.values_set || memcmp(&values, &g_res.values, sizeof values) != 0) {
         g_res.values = values;
         ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource*)g_res.settings, 0, nullptr, &g_res.values, 0,
@@ -386,6 +404,7 @@ void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1*
                                      const float ambient_in_shade, const float distance_m) {
     g_device = device;
     g_context1 = context1;
+    g_distance_m = distance_m;
     const FilterSettings values = {
             .radius_m = FILTER_RADIUS_M, .penumbra_per_m = PENUMBRA_PER_M, .max_radius_m = FILTER_MAX_RADIUS_M,
             .ambient = ambient, .ambient_height_m = AMBIENT_HEIGHT_M, .character_radius_m = CHARACTER_RADIUS_M,
