@@ -131,7 +131,7 @@ void wsmod_sky_orbits_set(const uint8_t* scene, const float hour, const float* t
         wsmod_orbit_angles(to_light, g_light_angles);
     }
     if (scene) {
-        wsmod_sun_discs_measure(scene);
+        wsmod_sun_discs_measure();
     }
 }
 

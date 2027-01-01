@@ -49,6 +49,9 @@ puts each thing in its place. What a model is comes from its file's name (`game/
 - **Most things** get other angles.
 - **The usual sun moves inside its own model**, by an animation. Where its disc is there is measured from its bone each
   frame (`sun_disc`), and the model is turned so that the disc stands where it should.
+  It is measured against the model's first bone, in the same pose. The game does not pose a sun anew in every frame, and
+  measured against where the model is now, one with an old pose was turned further in each frame, and flashed all over
+  the sky.
 - **Rings, nebulas, and stars** need more than two angles: these cannot say how far a thing has turned around itself.
   They get a whole matrix, through a hook on the function that gives a model its own (`FUN_1402f5fc0`,
   `model_matrices`).

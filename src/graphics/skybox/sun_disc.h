@@ -13,16 +13,13 @@
 
 /// Call at the end of a frame, on the thread that renders.
 ///
-/// @param scene    The world's scene.
-/// @param model    The sun's model.
-/// @param to_disc  Receives the direction to its disc, a unit vector in the world.
+/// @param model  The sun's model.
+/// @param own    Receives the direction to its disc, a unit vector in the model's own axes.
 /// @return False if it has no such bone, or cannot be read.
-[[nodiscard]] bool wsmod_sun_disc(const uint8_t* scene, uint64_t model, float to_disc[3]);
+[[nodiscard]] bool wsmod_sun_disc(uint64_t model, float own[3]);
 
-/// Call once a frame: measures where the discs of the suns known are on their models, as the frame drew them, and notes
-/// it with them (game/sky_things).
-///
-/// @param scene  The world's scene.
-void wsmod_sun_discs_measure(const uint8_t* scene);
+/// Call once a frame: measures where the discs of the suns known are on their models, as they were last posed, and
+/// notes it with them (game/sky_things).
+void wsmod_sun_discs_measure();
 
 #endif
