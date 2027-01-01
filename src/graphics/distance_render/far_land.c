@@ -24,6 +24,7 @@
 #include "../../platform/game/world.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
+#include "../../platform/memory.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -49,6 +50,13 @@ static constexpr uint32_t PLACE_IN_SKY_RVA = 0x262570;
 
 /// Where a scene's block of light has the sky's picture (a pointer), and the scene the room the camera is in.
 static constexpr size_t BLOCK_SKY_PICTURE = 0x300;
+/// And the sky all around, whose last channel is how much cloud there is (a pointer to the game's texture object, a
+/// cube's: FUN_1402a7350 makes its views); and how dark the clouds' shadows are at most.
+static constexpr size_t BLOCK_SKY_AROUND = 0x2f8;
+static constexpr size_t BLOCK_CLOUDS = 0x2e8;
+/// Where a texture object has its ID3D11Texture2D, and a scene the place its clouds' shadows are measured from.
+static constexpr size_t OBJECT_TEXTURE = 0x70;
+static constexpr size_t SCENE_CLOUDS_FROM = 0x360;
 static constexpr size_t SCENE_CAMERA_ROOM = 0x1538;
 /// The register FogPS reads that picture from.
 static constexpr UINT FOG_SKY_SLOT = 0;
@@ -63,6 +71,7 @@ static bool g_on;
 static const uint8_t* g_wanted; ///< The scene whose far land was to be drawn: ours is, once its haze is laid.
 static bool g_missed; ///< What it is drawn with was not there the last time.
 static ID3D11ShaderResourceView* g_sky; ///< The outdoors' picture of the sky, as last bound for its haze.
+static ID3D11ShaderResourceView* g_clouds; ///< The sky all around; nullptr: there is none.
 
 /// Replacement for FUN_140362750 (see DrawFarLand): for the world's scene, ours later in the same picture. If that
 /// could not be drawn the last time the game's is, so that there is never none.
@@ -129,6 +138,60 @@ static void find_sky(const uint8_t* scene) {
     ID3D11DeviceContext_PSGetShaderResources(g_context, FOG_SKY_SLOT, 1, &g_sky);
 }
 
+/// Has a view of the sky all around, if the scene has one.
+///
+/// @param scene  The scene.
+static void find_clouds(const uint8_t* scene) {
+    uint64_t object;
+    ID3D11Texture2D* texture = nullptr;
+    memcpy(&object, (const uint8_t*)wsmod_outdoor_light_of(scene) + BLOCK_SKY_AROUND, sizeof object);
+    (void)wsmod_memory_read(object + OBJECT_TEXTURE, &texture, sizeof texture); // else: there is none
+    if (texture && wsmod_d3d11_view_is_of((ID3D11View*)g_clouds, texture)) {
+        return;
+    }
+    WSMOD_RELEASE_CLEAR(g_clouds);
+    if (!texture) {
+        return;
+    }
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11Texture2D_GetDesc(texture, &desc);
+    if ((desc.MiscFlags & D3D11_RESOURCE_MISC_TEXTURECUBE) != 0) {
+        const D3D11_SHADER_RESOURCE_VIEW_DESC view = {
+                .Format = desc.Format, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE,
+                .TextureCube = {.MipLevels = 1},
+            };
+        ID3D11Device* device = nullptr;
+        ID3D11DeviceContext_GetDevice(g_context, &device);
+        if (FAILED(ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource*)texture, &view, &g_clouds))) {
+            g_clouds = nullptr;
+        }
+        WSMOD_RELEASE(device);
+    }
+    static bool said;
+    if (!said) {
+        said = true;
+        wsmod_log("distance_render: %s", g_clouds
+                                             ? "clouds cast shadows on the far land too"
+                                             : "the clouds cannot be read: the far land has none of their shadows");
+    }
+}
+
+/// Fills in how dark the clouds' shadows are, and where they are measured from.
+///
+/// @param scene  The scene; its middle is filled in already.
+/// @param out    Receives them.
+static void fill_clouds(const uint8_t* scene, WSModFarConstants* out) {
+    float from[3];
+    memcpy(from, scene + SCENE_CLOUDS_FROM, sizeof from);
+    for (size_t axis = 0; axis < 3; axis++) {
+        out->clouds[axis] = from[axis] - out->middle[axis];
+    }
+    out->clouds[3] = 0.0f;
+    if (g_clouds) {
+        memcpy(&out->clouds[3], (const uint8_t*)wsmod_outdoor_light_of(scene) + BLOCK_CLOUDS, sizeof out->clouds[3]);
+    }
+}
+
 /// Whether what is bound is the world's light and its depth: they are as large as each other.
 ///
 /// @param light  The target; can be nullptr.
@@ -161,6 +224,8 @@ static bool draw_land(const uint8_t* scene, ID3D11RenderTargetView* light, ID3D1
         return false;
     }
     fill_light(&outdoors, constants);
+    find_clouds(scene);
+    fill_clouds(scene, constants);
     void* picture;
     memcpy(&picture, (const uint8_t*)wsmod_outdoor_light_of(scene) + BLOCK_SKY_PICTURE, sizeof picture);
     alignas(16) float to_picture[4];
@@ -181,6 +246,7 @@ static bool draw_land(const uint8_t* scene, ID3D11RenderTargetView* light, ID3D1
     drawing.ground = wsmod_land_textures_views();
     drawing.scene = scene;
     drawing.sky = g_sky;
+    drawing.clouds = g_clouds;
     drawing.light = light;
     drawing.depth = depth;
     if (!wsmod_land_draw(&drawing)) {

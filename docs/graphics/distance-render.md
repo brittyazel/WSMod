@@ -70,6 +70,10 @@ view distance on. What is more than a meter or so off the ground stands on it, a
 itself. The ground is mixed as the game's own LandPS mixes it, and on steep land its textures are projected from the
 side. The land goes over into the sky from 1,800 to 2,048 m, where the haze has all but hidden it.
 
+**Clouds** cast their shadows on it, and on what `lod` draws there, as the game has them on the near land (`under_clouds`
+in `far_view.hlsl`): how much cloud is over a place is in the last channel of the sky's cube picture, 500 m up along one
+way that is the same in every zone. The arithmetic is the game's own, so that no line shows where the near land ends.
+
 Depths are turned into meters by the projection alone (`far_camera`): worked out of the matrix from the world to the
 screen they were up to 3.5 m off at 600 m, another way for each angle.
 

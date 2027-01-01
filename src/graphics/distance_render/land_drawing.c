@@ -250,6 +250,7 @@ static void bind_inputs(const WSModLandDrawing* drawing) {
     ID3D11DeviceContext_PSSetShaderResources(g_context, GROUND_SLOT, WSMOD_GROUND_TEXTURES, drawing->ground);
     ID3D11DeviceContext_PSSetShaderResources(g_context, WSMOD_FAR_DEPTH_SLOT, 1, &g_world_depth);
     ID3D11DeviceContext_PSSetShaderResources(g_context, WSMOD_FAR_SKY_SLOT, 1, &drawing->sky);
+    ID3D11DeviceContext_PSSetShaderResources(g_context, WSMOD_FAR_CLOUDS_SLOT, 1, &drawing->clouds);
 }
 
 /// Draws the patches twice: their depth, with the sea over it, then what is nearest at each pixel over the light. Then
@@ -288,11 +289,12 @@ static void draw_passes(const WSModLandDrawing* drawing) {
         };
     wsmod_far_view_drawn(&view);
 
-    // the world's depth and the sky's picture are drawn into again: a target cannot be bound as a texture too
+    // the world's depth and the sky's pictures are drawn into again: a target cannot be bound as a texture too
     ID3D11ShaderResourceView* const nothing[2] = {};
     static_assert(WSMOD_FAR_SKY_SLOT - WSMOD_FAR_DEPTH_SLOT == 1);
     ID3D11DeviceContext_PSSetShaderResources(g_context, WSMOD_FAR_DEPTH_SLOT, 2, nothing);
-    ID3D11DeviceContext_PSSetShaderResources(g_context, SEA_DISTANCE_SLOT, 1, nothing);
+    static_assert(SEA_DISTANCE_SLOT - WSMOD_FAR_CLOUDS_SLOT == 1);
+    ID3D11DeviceContext_PSSetShaderResources(g_context, WSMOD_FAR_CLOUDS_SLOT, 2, nothing);
     wsmod_far_sea_unmark(g_land_depth_view);
     ID3D11DeviceContext_IASetIndexBuffer(g_context, game_indices, game_format, game_offset);
     WSMOD_RELEASE(game_indices);

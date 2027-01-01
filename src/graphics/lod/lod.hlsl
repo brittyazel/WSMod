@@ -36,10 +36,12 @@ bool behind_world(float4 position, float meters) {
 }
 
 // The light on something that faces a way.
-float3 light_on(float3 way) {
+//
+// place  Where it is, relative to the middle.
+float3 light_on(float3 way, float3 place) {
     const float3 normal = in_light(way);
     const float lit = saturate((dot(normal, to_sun.xyz) + SUN_AROUND) / (1 + SUN_AROUND));
-    return sky_light(normal) * WSMOD_MATERIAL_SKY + sun.rgb * lit * WSMOD_MATERIAL_SUN;
+    return sky_light(normal) * WSMOD_MATERIAL_SKY + sun.rgb * lit * WSMOD_MATERIAL_SUN * under_clouds(place);
 }
 
 // The corners of a picture.
@@ -103,7 +105,7 @@ float4 stand_in_ps(Pixel pixel) : SV_Target {
     const float front = sqrt(saturate(1 - side * side));
     const float3 normal = normalize(float3(pixel.toward.y * side + pixel.toward.x * front, FACES_UP,
                                            -pixel.toward.x * side + pixel.toward.y * front));
-    const float3 color = seen.rgb / seen.a * pixel.tint * 2 * light_on(normal);
+    const float3 color = seen.rgb / seen.a * pixel.tint * 2 * light_on(normal, pixel.place);
     return float4(hazy(color, pixel.position, pixel.place, 1), saturate(seen.a * COVER) * pixel.opacity);
 }
 
@@ -181,6 +183,6 @@ float4 simple_ps(SimplePixel pixel, bool clockwise : SV_IsFrontFace) : SV_Target
         return 0;
     }
     const float3 facing = clockwise ? -pixel.normal : pixel.normal;
-    const float3 color = pixel.color * light_on(normalize(facing)) + pixel.glow;
+    const float3 color = pixel.color * light_on(normalize(facing), pixel.place) + pixel.glow;
     return float4(hazy(color, pixel.position, pixel.place, pixel.most_haze), pixel.opacity);
 }

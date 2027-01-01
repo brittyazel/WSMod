@@ -24,8 +24,10 @@ cbuffer Far : register(b11) { // laid out as WSModFarConstants (far_view.h)
     float4 axes[3]; // of the view, in the world: to the right, up, and forward
     float4 view; // xy: 1 / how much it is stretched; zw: from the depth to meters along it
     float4 screen; // xy: 1 / its size; zw: where the detailed world starts to fade, and where it is gone
+    float4 clouds; // where their shadows are measured from, relative to the middle; w: how dark they are at most
 };
 
+TextureCube<float4> sky_around : register(t18); // its alpha is how much cloud there is
 Texture2D<float> world_depth : register(t25); // the detailed world's
 Texture2D<float4> sky_picture : register(t26); // blurred: the haze takes its color from it
 SamplerState wrapped : register(s14); // anisotropic
@@ -33,6 +35,22 @@ SamplerState wrapped_smooth : register(s15);
 
 static const float END_FADE_M = 1800; // from here on the land fades into the sky, ...
 static const float END_M = WSMOD_LAND_END_M; // ... to be gone where the game's ends
+
+// The way all shadows of clouds fall from, in the world, and how high the clouds are taken to be, in meters. Both are
+// the game's own (0xb7a860 and 0xc403c0, build 16042), and the same in every zone: with others there would be a line in the
+// shadows where the detailed world ends.
+static const float3 TO_CLOUDS = float3(-0.5, 0.70710678, -0.5);
+static const float CLOUDS_UP_M = 500;
+
+// How much of the sun's light the clouds let through to a place, as LightSunSkyPS works it out.
+//
+// place  Where it is, relative to the middle.
+float under_clouds(float3 place) {
+    const float3 from = place - clouds.xyz;
+    const float3 there = from + TO_CLOUDS * ((CLOUDS_UP_M - from.y) / TO_CLOUDS.y);
+    // the cube has south and north the other way around
+    return 1 - sky_around.SampleLevel(wrapped_smooth, float3(there.xy, -there.z), 0).a * clouds.w;
+}
 
 // The sky's light on a surface, as the game's shaders add the nine numbers up.
 float3 sky_light(float3 normal) {

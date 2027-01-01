@@ -30,12 +30,14 @@ typedef struct {
     float axes[3][4];
     float view[4];
     float screen[4]; ///< 1 / its size; and where the detailed world starts to fade, and where it is gone.
+    float clouds[4]; ///< Where their shadows are measured from, relative to the middle; and how dark they are at most.
 } WSModFarConstants;
 
 /// The registers of far_view.hlsl, which none of the game's shaders use. Those from WSMOD_FAR_FREE_TEXTURES on are for
 /// who draws there.
 constexpr UINT WSMOD_FAR_CONSTANTS_SLOT = 11;
 constexpr UINT WSMOD_FAR_SAMPLERS_SLOT = 14; ///< Two, which wrap around: one anisotropic, one smooth.
+constexpr UINT WSMOD_FAR_CLOUDS_SLOT = 18; ///< The sky all around: its last channel is how much cloud is there.
 constexpr UINT WSMOD_FAR_DEPTH_SLOT = 25; ///< The detailed world's.
 constexpr UINT WSMOD_FAR_SKY_SLOT = 26;
 constexpr UINT WSMOD_FAR_FREE_TEXTURES = 27;

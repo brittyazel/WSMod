@@ -134,7 +134,7 @@ float4 land(float4 position, float3 place, float3 across, float3 down) {
     const float4 earth = ground(at, place.y + middle.y, normal, wide, across, down);
     const float3 seen = in_light(normal);
     const float3 light = sky_light(seen) * WSMOD_MATERIAL_SKY +
-        sun.rgb * saturate(dot(seen, to_sun.xyz)) * WSMOD_MATERIAL_SUN;
+        sun.rgb * saturate(dot(seen, to_sun.xyz)) * WSMOD_MATERIAL_SUN * under_clouds(place);
     const float sea_along = sea_distance.Load(int3(position.xy, 0)).x; // 0 with no such picture bound
     const bool before_sea = sea_along > 0 && sea_along < NO_SEA_M;
     const float left = before_sea ? 1 : land_left(length(way));

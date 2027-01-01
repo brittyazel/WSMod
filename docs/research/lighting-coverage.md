@@ -29,7 +29,7 @@ bends what it reflects. WSMod does not touch it.
 | The sun's color and way | the same; `skybox` moves it |
 | The color of its highlights | kept; grayed with the moon's |
 | How far its shadows are lifted | read: above a half it is indoors |
-| **The clouds' shadow** (2) | kept in the detailed world, left out in the far one |
+| **The clouds' shadow** (2) | kept in the detailed world, and the same in the far one since 2027-01-01 |
 | The sky's picture, for reflections | kept; drawn every 100 ms |
 | The fade from one area's light to the next's | kept |
 | Lamps: all around, facing, highlights, two pictures, two distances | strength and reach changed, the rest kept |
@@ -42,9 +42,10 @@ bends what it reflects. WSMod does not touch it.
    is solid ([lod.md](../graphics/lod.md)). Left: the pictures of trees and plants, and the far land.
 2. **Far things have no cloud shadows.** The sun's light is multiplied by 1 - 0.6 * the cloud over a place. The 0.6 is
    one number for the whole game (`0xc56280`), and a switch of the scene's, which is on (read in the running game). The
-   cloud is the alpha of the sky's cube picture. Under thick cloud the detailed world's sun is down to 40%, and the
-   land behind it is in full sun. `godrays` do not know of clouds either. And the game casts these shadows along its
-   one fixed way, 45 degrees up, which is not where `skybox` has the sun (read).
+   cloud is the alpha of the sky's cube picture, looked up 500 m up along one fixed way, 45 degrees up, in every zone.
+   Fixed on 2027-01-01: the far land and what stands on it have the same, by the same arithmetic (`under_clouds` in
+   `far_view.hlsl`). Left: `godrays` do not know of clouds, and the fixed way is not where `skybox` has the sun, near
+   or far.
 3. **See-through things keep the game's light.** Glass, particles, and ribbons get the same block of numbers, but each
    from a function of its own (`FUN_1403283c0`, `FUN_140315e90`, `FUN_140323d50`, `FUN_1402d8010`), and `lighting`
    changes only what `FUN_14025e8c0` writes. By day that is hardly a difference. At night they are lit by a brighter
