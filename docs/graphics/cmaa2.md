@@ -40,7 +40,9 @@ It works in compute shaders, unchanged from Intel's file but for one line (`libs
 3. write only those.
 
 Before the second and the third a small shader writes how many groups they need. CMAA2 runs at the finest of its four
-presets, and mixes light, not the stored numbers. The edges are kept in 8 bits where shaders can read a texture of that
+presets, and mixes light, not the stored numbers. An edge is a fixed step to it, a twentieth of white, and the edges of a
+night differ by less: they were left as jagged as without smoothing. So dark colors are drawn apart before they are
+compared (`edge_curve`). The edges are kept in 8 bits where shaders can read a texture of that
 format they also write, else in 32.
 
 ## The last frame
@@ -86,6 +88,10 @@ More than half near by is hardly calmer, and blurs.
 The last frame is not used after one that was not mixed, as in a loading screen, nor when the camera leapt more than
 25 m. Without the depth each frame stays by itself, and what stands out is softened by FXAA's own rule instead.
 
+**Bright lines one pixel thin** are softened by that rule in every frame. An edge of metal in the light is there in one
+pixel and gone in the next, a row of dashes. They are in the game's own picture, so this makes them fainter and does not
+close them.
+
 ## Fewer bands
 
 Without HDR the game's draw writes into 8 bits a color, and a slow change of color, as in a sky, showed an edge at each
@@ -103,6 +109,14 @@ Measured on screenshots moved by parts of a pixel, against the same with 16 time
 
 On a drawn picture that stands still, CMAA2's error was 2.2 of 255 and FXAA's 4.2.
 
+How far edges are from an ideal picture (64 samples a pixel), in percent of white, in a scene drawn darker and darker:
+
+| Brightness | No smoothing | Without HDR, before and now | In HDR, before and now |
+|---|---|---|---|
+| all | 17.4 | 3.1, 3.1 | 3.2, 3.1 |
+| 12% | 2.1 | 1.7, 0.7 | 2.0, 1.0 |
+| 7% | 1.2 | 1.2, 0.6 | 1.3, 0.7 |
+
 What moves by itself can leave a short, faint trail: only the camera's movement is known, not that of people or swaying
 plants.
 
@@ -114,7 +128,8 @@ plants.
 | CMAA2 alone | 0.12 ms |
 | `cmaa2` with the last frame | 0.22 ms |
 
-Measured outside the game (2026-12-26). It takes about 95 MB of video memory at that size.
+Measured outside the game (2026-12-26), before dark edges and thin lines were looked for. It takes
+about 95 MB of video memory at that size.
 
 It has no settings.
 

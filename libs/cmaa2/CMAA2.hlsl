@@ -440,7 +440,11 @@ lpfloat3 ProcessColorForEdgeDetect( lpfloat3 color )
 {
     //pixelColors[i] = LINEAR_to_SRGB( pixelColors[i] );            // correct reference
     //pixelColors[i] = pow( max( 0, pixelColors[i], 1.0 / 2.4 ) );  // approximate sRGB curve
+#ifdef CMAA2_EDGE_DETECTION_CURVE // WSMod: the program's own
+    return CMAA2_EDGE_DETECTION_CURVE( color );
+#else
     return sqrt( color ); // just very roughly approximate RGB curve
+#endif
 }
 //
 lpfloat2 ComputeEdge( int x, int y, lpfloat3 pixelColors[3 * 3 - 1] )
