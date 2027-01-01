@@ -158,6 +158,7 @@ feature_sources = files(
     'src/features/custom_server/cmdline_supply.c',
     'src/features/custom_server/custom_server.c',
     'src/features/custom_server/game_addresses.c',
+    'src/features/custom_server/language.c',
     'src/features/custom_server/options.c',
     'src/features/custom_server/report_sender.c',
     'src/features/custom_server/request_limit.c',

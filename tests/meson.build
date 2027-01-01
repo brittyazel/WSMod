@@ -55,6 +55,8 @@ host_tests = [
      files(src / 'features/patch_times/patch_times.c')],
     ['custom_server/cmdline_supply', 'features/custom_server/test_cmdline_supply.c',
      files(src / 'features/custom_server/cmdline_supply.c')],
+    ['custom_server/language', 'features/custom_server/test_language.c',
+     files(src / 'features/custom_server/language.c')],
     ['custom_server/options', 'features/custom_server/test_options.c',
      files(src / 'features/custom_server/options.c')],
     ['custom_server/addresses', 'features/custom_server/test_addresses.c',

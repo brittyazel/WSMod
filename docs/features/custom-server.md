@@ -34,7 +34,7 @@ custom_args =
 | `banners` | the folder with the store's banners (`data.json`), which the login screen asks for. Empty: `http://<auth>/banners/`; `none`: the game asks for none |
 | `crash_reports` | where the game sends its crash reports (see below). Empty: `http://<auth>/errors.php`; `none`: nowhere |
 | `website` | the page that a few buttons in the store and at the login open in your browser. Empty: `http://<auth>/`; `none`: they open nothing |
-| `language` | 2 to 8 letters: `en`, `de`, `fr`. Default `en` |
+| `language` | 2 to 8 letters: `en`, `de`, `fr`. Default `en`. If its files (`Patch\ClientDataEN.index` and `.archive`, say) are not installed, the game starts in a language whose files are, as it would otherwise end with an error; `wsmod.log` says so. This holds for a `/lang` you type too |
 | `settings_folder` | the folder for your own settings, key bindings, macros, and addons, in `AppData\Roaming\NCSOFT`: letters, digits, and `_`. Default `WildStar`. Another name gives you a second set of them, empty at first: `Test` is the folder `WildStar_Test` |
 | `realm_data_center_id` | the row of the game's own table of servers it starts from, 0 to 9999. Default `9`; you hardly ever need another |
 | `custom_args` | for special cases: arguments for the game as you would type them, such as `/NoSound`. They count before the settings above, and what they lack is still taken from there. Empty: none |

@@ -1,8 +1,9 @@
 // custom_server.c - applying the Custom Server setting
 //
 // Reads the [custom_server] section of wsmod/settings.ini and does two things with it: adds a command-line step (rules
-// in cmdline_supply.h) that supplies the arguments the typed line lacks, for the configured server, and gives the game
-// the web addresses that are not on its command line (addresses, game_addresses). Removing the program name is the
+// in cmdline_supply.h and language.h) that supplies the arguments the typed line lacks, for the configured server, in a
+// language that is installed, and gives the game the web addresses that are not on its command line (addresses,
+// game_addresses). Removing the program name is the
 // args_fixer feature's job, and must run before this one.
 //
 // SPDX-License-Identifier: MIT
@@ -14,12 +15,14 @@
 #include "../../core/settings.h"
 #include "../../platform/dialog.h"
 #include "../../platform/encoding.h"
+#include "../../platform/files.h"
 #include "../../platform/game/command_line.h"
 #include "../../platform/log.h"
 #include "../../platform/process.h"
 #include "addresses.h"
 #include "cmdline_supply.h"
 #include "game_addresses.h"
+#include "language.h"
 #include "options.h"
 #include "report_sender.h"
 #include "request_limit.h"
@@ -108,8 +111,56 @@ static void give_addresses(const wchar_t* line) {
     wsmod_report_sender_install(g_options.debug_dump_errors);
 }
 
-/// The command-line step: supplies the wanted arguments that a line lacks, and gives the game the web addresses for the
-/// server of the line this makes. It is the last step and runs once, so that is the line the game will see.
+/// Tells whether a language's files are in the game's Patch folder. The game needs both of them.
+///
+/// @param language  One of WSMOD_LANGUAGES.
+/// @return True if they are.
+static bool language_installed(const char* language) {
+    static const char* const ENDINGS[] = {"index", "archive"};
+    for (size_t i = 0; i < sizeof ENDINGS / sizeof ENDINGS[0]; i++) {
+        char relative[64];
+        char path[WSMOD_MAX_PATH];
+        (void)snprintf(relative, sizeof relative, "..\\Patch\\ClientData%s.%s", language, ENDINGS[i]);
+        if (!wsmod_files_install_path(relative, path, sizeof path) || !wsmod_files_exists(path)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// Has the line ask for a language that is installed, if the one it asks for is not. Logged when it does, and when
+/// there is none at all, with which the game cannot start.
+///
+/// @param line   The line for the game; changed in place.
+/// @param count  Room in it, in characters, including the terminator.
+static void use_installed_language(wchar_t* line, const size_t count) {
+    static wchar_t changed[WSMOD_GAME_COMMAND_LINE_MAX];
+    bool installed[WSMOD_LANGUAGE_COUNT];
+    bool any = false;
+    for (size_t i = 0; i < WSMOD_LANGUAGE_COUNT; i++) {
+        installed[i] = language_installed(WSMOD_LANGUAGES[i]);
+        any = any || installed[i];
+    }
+    if (!any) {
+        wsmod_log("custom_server: no language's files (ClientDataEN, DE, or FR) are in the game's Patch folder");
+        return;
+    }
+    const char* language = wsmod_language_instead(line, installed);
+    if (!language) {
+        return;
+    }
+    if (!wsmod_language_set(line, language, changed, WSMOD_GAME_COMMAND_LINE_MAX) || wcslen(changed) >= count) {
+        wsmod_log("custom_server: the files of the language asked for are not installed, and /lang %s does not fit",
+                  language);
+        return;
+    }
+    wcscpy(line, changed);
+    wsmod_log("custom_server: the files of the language asked for are not installed, so the game starts with /lang %s, "
+              "whose files are", language);
+}
+
+/// The command-line step: supplies the wanted arguments that a line lacks, sees to it that the language is installed, and
+/// gives the game the web addresses for the server of the line this makes. It is the last step and runs once, so that is the line the game will see.
 ///
 /// @param in         The line so far (the program name is already gone if args_fixer is on).
 /// @param out        Receives the new line.
@@ -117,6 +168,9 @@ static void give_addresses(const wchar_t* line) {
 /// @return False if the result does not fit.
 static bool supply_step(const wchar_t* in, wchar_t* out, const size_t out_count) {
     const bool fits = wsmod_cmdline_supply(in, g_wanted, out, out_count);
+    if (fits) {
+        use_installed_language(out, out_count);
+    }
     give_addresses(fits ? out : in);
     return fits;
 }

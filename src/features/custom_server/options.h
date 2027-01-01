@@ -87,7 +87,7 @@ typedef struct {
     "# the page that a few buttons in the store and at the login open in your browser (empty: http://<auth>/; none:\n" \
     "# they open nothing)\n" \
     "website =\n" \
-    "# the language: en, de, or fr\n" \
+    "# the language: en, de, or fr. If its files are not installed, the game starts in one whose files are\n" \
     "language = " WSMOD_CUSTOM_SERVER_DEFAULT_LANGUAGE "\n" \
     "# the folder for your own settings, key bindings, macros, and addons, in AppData\\Roaming\\NCSOFT. Another\n" \
     "# name, such as Test, gives you a second set of them (WildStar_Test), empty at first: for a second server\n" \

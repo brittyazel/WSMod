@@ -482,6 +482,21 @@ expect "edited: the addresses follow the server"      "$DIR/wsmod.log"   "custom
 expect "edited: file was kept, not recreated"         "$SETTINGS" "test.example.org"
 expect_not "edited: file not recreated (log)"         "$DIR/wsmod.log"   "settings: created wsmod\\settings.ini"
 
+# run 2 (language): only the French files are installed: the game is started in French, whatever asks for another one
+PATCH_DIR="$(dirname "$DIR")/Patch"
+expect "no language installed: told in the log"       "$DIR/wsmod.log"   "custom_server: no language's files (ClientDataEN, DE, or FR) are in the game's Patch folder"
+[ ! -e "$PATCH_DIR/ClientData.index" ] || { echo "$PATCH_DIR is a real game's: use another WORKDIR" >&2; exit 2; }
+rm -rf "$PATCH_DIR"; mkdir "$PATCH_DIR"
+touch "$PATCH_DIR/ClientDataFR.index" "$PATCH_DIR/ClientDataFR.archive" "$PATCH_DIR/ClientDataEN.index" # no EN archive
+run_again stdout2l.txt
+expect "only French installed: the game gets /lang fr" "$DIR/stdout2l.txt" "/authNc test.example.org /lang fr /patcher"
+expect "only French installed: told in the log"       "$DIR/wsmod.log"   "so the game starts with /lang fr"
+touch "$PATCH_DIR/ClientDataEN.archive"
+run_again stdout2m.txt
+expect "both installed: the language asked for stays" "$DIR/stdout2m.txt" "/authNc test.example.org /lang en /patcher"
+expect_not "both installed: nothing in the log"       "$DIR/wsmod.log"   "custom_server: the files of the language"
+rm -rf "$PATCH_DIR"
+
 # run 2a: a file saved with a UTF-8 byte order mark (Notepad's "UTF-8 with BOM") is read like any other
 { printf '\xef\xbb\xbf'; printf '%s\n' '# saved by Notepad' '[custom_server]' 'auth = bom.example.org'; } > "$SETTINGS"
 run_again stdout2a.txt
