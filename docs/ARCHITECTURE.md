@@ -332,6 +332,7 @@ features need the same hook, it becomes a shared one in platform that each regis
   `tests/wine/object_list` (how solid `distance_render` has things), `tests/wine/far_sea` (what its far sea has on the game's list, and
   which pixels its marks take),
   `tests/wine/pass_run` (who draws a pass, and that a shortened list is not sorted),
+  `tests/wine/clouds` (what `game/clouds` reads of a scene, and when it makes a view),
   and `tests/wine/lighting_gbuffer` (that the lighting's copy is given to a draw alone, and the game's texture only read).
 
 ## What was tried and dropped

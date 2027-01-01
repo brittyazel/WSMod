@@ -196,7 +196,11 @@ The first two were measured outside the game, with HDR in it (2026-12-31 and 202
 
 ## Tests
 
-`light_balance`, `sky_suns`, `options`, and `hdr_look` have host tests. `tests/wine/hdr_output` stands in for the swap
-chain and the monitor, and checks what the game draws into, and how and in which color space frames are shown. `tests/wine/game_lights` stands in for the game's functions
-and checks which lights are changed, and the glow in rooms. The shaders, `light_targets`, `game_passes`, and how it all
-looks have no automated test.
+`light_balance`, `sky_suns`, `options`, and `hdr_look` have host tests. So have the shaders: `tests/graphics/shaders`
+runs the bloom's first step, the last color pass, and the finished frame as they are compiled, without a graphics card
+(`tests/support/shader_run`).
+
+`tests/wine/hdr_output` stands in for the swap chain and the monitor, and checks what the game draws into, and how and
+in which color space frames are shown. `tests/wine/game_lights` stands in for the game's functions and checks which
+lights are changed, and the glow in rooms; `tests/wine/surface_glow`, when what glows is copied. `light_targets`,
+`game_passes`, and how it all looks have no automated test.

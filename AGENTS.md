@@ -23,6 +23,9 @@ meson test -C buildDir --suite wine        # integration test under Wine
 - The Wine test runs a stand-in program (`tests/wine/probe`), not WildStar. Anything that checks the game's bytes
   logs that the code "is not the build this knows" and stops there, so the Wine test can only check behavior up to
   that point. Match log lines by their module prefix (`dxvk_load: ...`), because several modules use that phrase.
+- A pixel or vertex shader of ours can be tested in the host suite: `tests/support/shader_run` runs it as it is compiled,
+  without a graphics card (`tests/graphics/shaders`). It knows no compute shaders, and none that compare pixels side by
+  side. What a card adds (rounding, smooth reads) is the test's to give.
 - `meson test --suite wine` rebuilds only the test DLL. Run `meson compile` before using `buildDir/version.dll`.
 - Show that a new test can fail: plant the bug it is meant to catch (undo the fix, flip the check), run the test
   and see it fail for that reason, then restore the fix. Say in the commit what was planted and what failed.

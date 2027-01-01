@@ -251,6 +251,7 @@ host_tests = [
            src / 'platform/game/sky_things.c')],
     ['lighting/hdr_look', 'graphics/lighting/test_hdr_look.c',
      files(src / 'graphics/lighting/hdr_look.c')],
+    ['shaders', 'graphics/shaders/test_shaders.c', files('support/shader_run.c')],
     ['lighting/options', 'graphics/lighting/test_options.c',
      files(src / 'graphics/lighting/options.c')],
     ['handover', 'utils/test_handover.c',
@@ -619,6 +620,14 @@ test_surface_glow = executable(
     build_by_default : false
 )
 
+# the test of what game/clouds reads of the game's clouds, on a stand-in Direct3D
+test_clouds = executable(
+    'test_clouds', 'wine/clouds/test_clouds.c', 'support/check.c', 'support/stand_in_log.c',
+    files(src / 'platform/game/clouds.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of how lighting shows frames in HDR, on a stand-in Direct3D and monitor
 test_hdr_output = executable(
     'test_hdr_output', 'wine/hdr_output/test_hdr_output.c', 'support/check.c', 'support/stand_in_log.c',
@@ -776,7 +785,8 @@ if wine.found()
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
                 test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
-                test_distance_render, test_request_limit, test_report_sender, test_hdr_output, test_surface_glow],
+                test_distance_render, test_request_limit, test_report_sender, test_hdr_output, test_surface_glow,
+                test_clouds],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
@@ -784,7 +794,8 @@ if wine.found()
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
                 test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
-                test_distance_render, test_request_limit, test_report_sender, test_hdr_output, test_surface_glow],
+                test_distance_render, test_request_limit, test_report_sender, test_hdr_output, test_surface_glow,
+                test_clouds],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif
