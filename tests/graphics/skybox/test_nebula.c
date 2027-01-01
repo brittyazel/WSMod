@@ -239,11 +239,47 @@ static void test_loader() {
     free(before);
 }
 
+/// The sun's quarter disc, packed badly: with blocks and a dark rim where the four meet it becomes the same all around,
+/// with no slope at the middle, and as bright as it was; what is no disc stays.
+static void test_round() {
+    static constexpr size_t SIDE = 256;
+    static uint8_t pixels[(SIDE * 4 + 16) * SIDE];
+    static constexpr size_t ROW = SIDE * 4 + 16;
+    memset(pixels, 0xcd, sizeof pixels);
+    for (size_t y = 0; y < SIDE; y++) {
+        for (size_t x = 0; x < SIDE; x++) {
+            const float far = hypotf((float)(SIDE - x), (float)(SIDE - y));
+            const float light = fmaxf(0.0f, fminf(230.0f, 460.0f - 2.5f * far));
+            const float block = (x / 8 + y / 8) % 2 == 0 ? 6.0f : -6.0f;
+            const float rim = x > SIDE - 4 || y > SIDE - 4 ? -40.0f : 0.0f;
+            for (size_t k = 0; k < 4; k++) {
+                pixels[y * ROW + x * 4 + k] = (uint8_t)fmaxf(0.0f, light + block + rim);
+            }
+        }
+    }
+    float off = 0.0f;
+    CHECK(wsmod_sun_round(pixels, SIDE, ROW, &off) && off > 2.0f && off < 12.0f);
+    const uint8_t* last = pixels + (SIDE - 1) * ROW;
+    for (size_t x = SIDE - 70; x < SIDE; x++) { // along the line where two quarters meet, and across to it
+        CHECK(abs(last[x * 4] - last[(x - 1) * 4]) <= 2);
+        CHECK(abs(last[x * 4] - pixels[(SIDE - 9) * ROW + x * 4]) <= 4);
+        CHECK(abs(last[x * 4] - pixels[x * ROW + (SIDE - 1) * 4]) <= 2);
+    }
+    CHECK(near((float)pixels[(SIDE - 40) * ROW + (SIDE - 40) * 4], 228.0f, 5.0f) && pixels[0] < 8);
+    CHECK(pixels[SIDE * 4] == 0xcd);
+
+    for (size_t x = 0; x < SIDE * ROW; x++) {
+        pixels[x] = (uint8_t)(x % ROW / 4 % 2 == 0 ? 255 : 0);
+    }
+    CHECK(!wsmod_sun_round(pixels, SIDE, ROW, nullptr) && pixels[0] == 255 && pixels[4] == 0);
+}
+
 int main() {
     CHECK(wsmod_nebula_install());
     test_smooth();
     test_fade();
     test_halve();
+    test_round();
     test_loader();
     return check_report();
 }

@@ -66,6 +66,9 @@ Some skies are left alone: one without a sun, as in a cave, and one that is the 
 
 - **The inner ring** is a band all around the viewer, painted on one half only and far narrower there. It would have
   been gone half of the time. `ring_shape` makes it as wide everywhere, 7 degrees, and solid all around.
+- **The usual sun** is a quarter of a disc shown four times, mirrored, from a picture packed into 3 KB. Where the four
+  meet there was a cross, and the disc had blotches. Both are brighter than white, so only HDR showed them. Its picture is
+  made the same all around as it is loaded (`nebula`).
 - **Algoroc's two nebulas** are pictures of 512 by 256 pixels over a large part of the sky, packed in squares that
   showed. `nebula` smooths them, up to about 50 ms each, once, on the thread that loads textures. They are drawn at 0.42
   of their size, which hides their pixels.
@@ -107,7 +110,7 @@ most 32.
 | `sun_disc` | where the disc is on a sun's model |
 | `model_matrices` | the models that get a matrix of ours |
 | `ring_shape` | the inner ring made whole |
-| `nebula` | the nebulas' pictures smoothed |
+| `nebula` | the nebulas' and the sun's pictures smoothed |
 
 ## Tests
 

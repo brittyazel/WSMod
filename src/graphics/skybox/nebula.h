@@ -6,6 +6,11 @@
 // and a little all over; and its smaller versions are made from it anew. With its textures on less than "Ultra" the
 // game would pack the picture anew as it unpacks it: these two are left unpacked.
 //
+// The usual sun ("WhiteSun") is done here too. Its picture is a quarter of a disc, 256 pixels wide and packed into 3 KB,
+// and its model shows that four times, mirrored about the middle. Where the four meet was a cross, and the disc had
+// blotches: both past white, so they showed in HDR only. A disc is the same all around, so each pixel gets the mean of
+// all as far from the middle as it is.
+//
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
@@ -38,6 +43,15 @@
 /// @param pitch   The same.
 /// @return False if there is no memory: it is as it was.
 [[nodiscard]] bool wsmod_nebula_fade(uint8_t* pixels, size_t width, size_t height, size_t pitch);
+
+/// Makes the picture of a quarter of a disc, the middle in its last pixel, the same all around, in its place.
+///
+/// @param pixels  As above.
+/// @param side    How many pixels it has each way.
+/// @param pitch   As above.
+/// @param off     Receives how far a pixel was from the mean around it, over all, of 255. May be nullptr.
+/// @return False if there is no memory or it is no disc: it is as it was.
+[[nodiscard]] bool wsmod_sun_round(uint8_t* pixels, size_t side, size_t pitch, float* off);
 
 /// Makes a picture half as wide and high from another.
 ///

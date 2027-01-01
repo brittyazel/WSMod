@@ -49,12 +49,29 @@ static const uint32_t FOUR_BYTES[] = {28, 29, 87, 91};
 /// The file: "XFG", then its version, width, height, two more, and the mips; and the packed size of each mip.
 static constexpr size_t FILE_WIDTH = 0x08;
 static constexpr size_t FILE_SIZES = 0x38;
-static constexpr uint32_t WIDTH = 512;
-static constexpr uint32_t HEIGHT = 256;
-static constexpr uint32_t MIPS = 10;
-/// The packed sizes of the two pictures' three largest: what they are known by.
-static constexpr int COLORFUL = 1; ///< The second: the green one's haze is out before its sides.
-static const uint32_t KNOWN[][3] = {{2000, 5360, 15344}, {2144, 5936, 16896}};
+static constexpr uint32_t MOST_MIPS = 10;
+
+/// What is done to a picture.
+typedef enum {
+    SMOOTH, ///< A nebula's.
+    SMOOTH_AND_FADE, ///< The colorful one's: the green one's haze is out before its sides.
+    ROUND, ///< The sun's.
+} Mending;
+
+/// A picture that is mended, known by its size and the packed sizes of its three largest versions.
+typedef struct {
+    const char* name; ///< For the log.
+    uint32_t width;
+    uint32_t height;
+    uint32_t mips;
+    uint32_t packed[3];
+    Mending mending;
+} Known;
+static const Known KNOWN[] = {
+        {"a nebula's", 512, 256, 10, {2000, 5360, 15344}, SMOOTH},
+        {"a nebula's", 512, 256, 10, {2144, 5936, 16896}, SMOOTH_AND_FADE},
+        {"the sun's", 256, 256, 9, {384, 1088, 3008}, ROUND},
+    };
 
 /// One picture for Direct3D (D3D11_SUBRESOURCE_DATA).
 typedef struct {
@@ -352,6 +369,90 @@ bool wsmod_nebula_fade(uint8_t* pixels, const size_t width, const size_t height,
     return true;
 }
 
+/// The distance of a pixel from the middle of the disc.
+///
+/// @param x     The pixel.
+/// @param y     The same.
+/// @param side  How many there are each way.
+/// @return It, in pixels.
+static float from_middle(const size_t x, const size_t y, const size_t side) {
+    // where the model's four corners in the middle have it: 0.992 and 0.994 of the way
+    return hypotf((float)x + 0.5f - 0.992f * (float)side, (float)y + 0.5f - 0.994f * (float)side);
+}
+
+/// The means by distance first, in rings a pixel wide, without the pixels along the sides where the four meet, which
+/// are the worst; those softened, and the innermost, which have no other pixels, as the first that has some.
+bool wsmod_sun_round(uint8_t* pixels, const size_t side, const size_t pitch, float* off) {
+    static constexpr int REACH = 10; // rings each way: wider than the squares of 8 it was packed in
+    static constexpr float SPREAD = 4.0f;
+    static constexpr float NO_DISC = 12.0f; // of 255
+    static constexpr size_t RIM = 4; // pixels
+    const size_t rings = side + side / 2 + 1; // to the far corner
+    float* sums = calloc(rings * 10, sizeof *sums);
+    if (!sums) {
+        return false;
+    }
+    float* means = sums + rings * 5;
+    for (size_t y = 0; y + RIM < side; y++) {
+        for (size_t x = 0; x + RIM < side; x++) {
+            float* ring = sums + (size_t)from_middle(x, y, side) * 5;
+            for (size_t k = 0; k < 4; k++) {
+                ring[k] += (float)pixels[y * pitch + x * 4 + k];
+            }
+            ring[4] += 1.0f;
+        }
+    }
+    for (size_t i = 0; i < rings; i++) {
+        for (int k = -REACH; k <= REACH; k++) {
+            const ptrdiff_t at = (ptrdiff_t)i + k; // within the middle it goes on at the other side
+            const size_t ring = at < 0 ? (size_t)(-at - 1) : inside(at, rings);
+            const float near = expf(-0.5f * (float)(k * k) / (SPREAD * SPREAD));
+            for (size_t c = 0; c < 5; c++) {
+                means[i * 5 + c] += near * sums[ring * 5 + c];
+            }
+        }
+    }
+    for (size_t i = rings - 1; i-- > 0;) {
+        if (means[i * 5 + 4] < 1.0f) {
+            memcpy(means + i * 5, means + (i + 1) * 5, 5 * sizeof *means);
+        }
+    }
+    double apart = 0.0;
+    for (int write = 0; write < 2; write++) {
+        for (size_t y = 0; y < side; y++) {
+            for (size_t x = 0; x < side; x++) {
+                const float at = fmaxf(from_middle(x, y, side) - 0.5f, 0.0f);
+                const size_t ring = inside((ptrdiff_t)at, rings - 1);
+                const float* first = means + ring * 5;
+                const float* second = first[9] >= 1.0f ? first + 5 : first;
+                const float share = at - (float)ring;
+                uint8_t* pixel = pixels + y * pitch + x * 4;
+                for (size_t k = 0; k < 4; k++) {
+                    const float mean = first[k] / first[4] * (1.0f - share) + second[k] / second[4] * share;
+                    if (write) {
+                        pixel[k] = byte_of(mean);
+                    }
+                    else {
+                        apart += fabs((double)((float)pixel[k] - mean));
+                    }
+                }
+            }
+        }
+        if (!write) {
+            apart /= (double)(side * side * 4);
+            if (off) {
+                *off = (float)apart;
+            }
+            if (apart > (double)NO_DISC) {
+                free(sums);
+                return false;
+            }
+        }
+    }
+    free(sums);
+    return true;
+}
+
 /// The mean of four, or of two where there is only a row or a column left.
 void wsmod_nebula_halve(const uint8_t* from, const size_t from_pitch, uint8_t* to, const size_t to_pitch,
                         const size_t width, const size_t height) {
@@ -371,7 +472,7 @@ void wsmod_nebula_halve(const uint8_t* from, const size_t from_pitch, uint8_t* t
     }
 }
 
-/// Which of the two pictures a loader's file is.
+/// Which of the pictures a loader's file is.
 ///
 /// @param loader  The loader.
 /// @return Its place in KNOWN, or -1 for another, or none.
@@ -390,35 +491,39 @@ static int which_file(const uint8_t* loader) {
     memcpy(&functions, file, sizeof functions);
     const uint8_t* bytes = functions[FILE_BYTES_SLOT](file);
     uint32_t size[2];
-    uint32_t sizes[MIPS];
-    if (!wsmod_memory_read((uint64_t)(uintptr_t)bytes + FILE_WIDTH, size, sizeof size) || size[0] != WIDTH ||
-        size[1] != HEIGHT || !wsmod_memory_read((uint64_t)(uintptr_t)bytes + FILE_SIZES, sizes, sizeof sizes)) {
+    if (!wsmod_memory_read((uint64_t)(uintptr_t)bytes + FILE_WIDTH, size, sizeof size)) {
         return -1;
     }
     for (size_t i = 0; i < sizeof KNOWN / sizeof KNOWN[0]; i++) {
-        if (memcmp(KNOWN[i], &sizes[MIPS - 3], sizeof KNOWN[i]) == 0) {
+        const Known* known = &KNOWN[i];
+        uint32_t packed[3];
+        const uint64_t largest = (uint64_t)(uintptr_t)bytes + FILE_SIZES + (known->mips - 3) * sizeof packed[0];
+        if (size[0] == known->width && size[1] == known->height &&
+            wsmod_memory_read(largest, packed, sizeof packed) && memcmp(known->packed, packed, sizeof packed) == 0) {
             return (int)i;
         }
     }
     return -1;
 }
 
-/// Which of the two pictures a loader has, unpacked to four bytes a pixel.
+/// Which of the pictures a loader has, unpacked to four bytes a pixel.
 ///
 /// @param loader  The loader.
 /// @return Its place in KNOWN, or -1 for another.
-static int which_nebula(const uint8_t* loader) {
+static int which_picture(const uint8_t* loader) {
     uint32_t desc[5]; // width, height, mips, array size, format
     memcpy(desc, loader + LOADER_DESC, sizeof desc);
     bool four_bytes = false;
     for (size_t i = 0; i < sizeof FOUR_BYTES / sizeof FOUR_BYTES[0]; i++) {
         four_bytes = four_bytes || desc[4] == FOUR_BYTES[i];
     }
-    const bool as_large = desc[0] == WIDTH && desc[1] == HEIGHT && desc[2] == MIPS && desc[3] == 1;
-    return as_large && four_bytes ? which_file(loader) : -1;
+    const int which = four_bytes && desc[3] == 1 ? which_file(loader) : -1;
+    const bool as_large = which >= 0 && desc[0] == KNOWN[which].width && desc[1] == KNOWN[which].height &&
+        desc[2] == KNOWN[which].mips;
+    return as_large ? which : -1;
 }
 
-/// Replacement for FUN_1402affc0 (see Unpack): a nebula's picture is unpacked to what can be smoothed, whatever the
+/// Replacement for FUN_1402affc0 (see Unpack): a picture we know is unpacked to what can be smoothed, whatever the
 /// game's setting.
 ///
 /// @param loader  Passed on.
@@ -430,34 +535,57 @@ static uint32_t unpack_detour(uint8_t* loader) {
     return g_real_unpack(loader);
 }
 
-/// Replacement for FUN_1402b08b0 (see MakeTexture): a nebula's picture smoothed first.
+/// Does to a picture what is to be done.
+///
+/// @param known    The picture.
+/// @param picture  Its largest version.
+/// @return False if it could not be done.
+static bool mend(const Known* known, const Picture* picture) {
+    if (known->mending == ROUND) {
+        float off = 0.0f;
+        const bool done = wsmod_sun_round(picture->pixels, known->width, picture->pitch, &off);
+        wsmod_log("skybox: the sun's picture was %.1f of 255 off a round one", (double)off);
+        return done;
+    }
+    return wsmod_nebula_smooth(picture->pixels, known->width, known->height, picture->pitch) &&
+        (known->mending != SMOOTH_AND_FADE ||
+            wsmod_nebula_fade(picture->pixels, known->width, known->height, picture->pitch));
+}
+
+/// Half of a side, but at least a pixel.
+///
+/// @param side   The largest version's.
+/// @param times  How many times it is halved.
+/// @return It.
+static size_t halved(const uint32_t side, const size_t times) {
+    return side >> times > 0 ? side >> times : 1;
+}
+
+/// Replacement for FUN_1402b08b0 (see MakeTexture): a picture we know is mended first, and its smaller versions made
+/// from it.
 ///
 /// @param loader  Passed on.
 /// @param job     Passed on.
 static void make_texture_detour(uint8_t* loader, void* job) {
-    const int which = which_nebula(loader);
+    const int which = which_picture(loader);
     if (which >= 0) {
-        Picture pictures[MIPS];
-        memcpy(pictures, loader + LOADER_PICTURES, sizeof pictures);
+        const Known* known = &KNOWN[which];
+        Picture pictures[MOST_MIPS];
+        memcpy(pictures, loader + LOADER_PICTURES, known->mips * sizeof pictures[0]);
         bool there = true;
-        for (size_t i = 0; i < MIPS; i++) {
-            const size_t rows = HEIGHT >> i > 0 ? HEIGHT >> i : 1;
-            const size_t across = WIDTH >> i > 0 ? WIDTH >> i : 1;
-            there = there && pictures[i].pitch >= across * 4 &&
-                wsmod_memory_readable(pictures[i].pixels, pictures[i].pitch * rows);
+        for (size_t i = 0; i < known->mips; i++) {
+            there = there && pictures[i].pitch >= halved(known->width, i) * 4 &&
+                wsmod_memory_readable(pictures[i].pixels, pictures[i].pitch * halved(known->height, i));
         }
-        if (there && wsmod_nebula_smooth(pictures[0].pixels, WIDTH, HEIGHT, pictures[0].pitch) &&
-            (which != COLORFUL || wsmod_nebula_fade(pictures[0].pixels, WIDTH, HEIGHT, pictures[0].pitch))) {
-            for (size_t i = 1; i < MIPS; i++) {
-                const size_t across = WIDTH >> (i - 1) > 0 ? WIDTH >> (i - 1) : 1;
-                const size_t rows = HEIGHT >> (i - 1) > 0 ? HEIGHT >> (i - 1) : 1;
+        if (there && mend(known, &pictures[0])) {
+            for (size_t i = 1; i < known->mips; i++) {
                 wsmod_nebula_halve(pictures[i - 1].pixels, pictures[i - 1].pitch, pictures[i].pixels,
-                                   pictures[i].pitch, across, rows);
+                                   pictures[i].pitch, halved(known->width, i - 1), halved(known->height, i - 1));
             }
-            wsmod_log("skybox: a nebula's picture smoothed");
+            wsmod_log("skybox: %s picture smoothed", known->name);
         }
         else {
-            wsmod_log("skybox: a nebula's picture could not be smoothed, it stays as it is");
+            wsmod_log("skybox: %s picture could not be smoothed, it stays as it is", known->name);
         }
     }
     g_real_make_texture(loader, job);
