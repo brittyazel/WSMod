@@ -98,6 +98,9 @@ did by themselves, so they are drawn with shaders of ours (`game_passes`, `light
   times white. The bloom's next step (`BrightPassPS`) takes off what does not glow yet, and of a colored lamp, which is
   darker than white, hardly anything was left. `surface_glow` tells them from white walls, which get no more than before.
   It is so with HDR and without, and not on the character screen.
+  **Far away** the same things are drawn by `lod`, as soft patches of large surfaces: too dim for the bloom, and
+  without the mark. A window lost its halo, and in HDR its brightness, where the detailed world ends. So `lighting`
+  says how much light such a thing gives in all close by, with both (`game/far_glow`), and `lod` draws that much.
 
 These two are drawn with our shaders even with the off switch: they then cut everything off at white, which is the
 game's own picture. If a picture cannot be made in 16-bit float, it is made as the game asked.

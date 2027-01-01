@@ -122,6 +122,7 @@ command line).
 | `game/sky_models` | the models a sky is made of, and the names of their files |
 | `game/sky_things` | what each of those models is, by its name (host-tested): one table of names and one list of what was looked at, kept as long as a sky has the model (`lighting`, `skybox`) |
 | `game/picture_light` | what a picture's steps are as light, and how a monitor is shown light past white; C and the shaders both read it (`lighting`, `cmaa2`) |
+| `game/far_glow` | how bright what glows by itself is drawn far away, so that it has the light it has close by (`lighting` says it, `lod` draws it) |
 | `game/picture_range` | how far past white the picture of the world goes now: 1 without HDR (`lighting` says it, `cmaa2` goes by it) |
 | `game/picture_shaders` | the shaders that read a frame's finished light: the bloom's first step and the last color pass (`lighting`, `godrays`, `light_probe`) |
 | `game/closing` | told when the game closes, before it frees what WSMod's threads may be using (`FUN_140012c10` after its loop, `FUN_140008490` last; bytes checked; host-tested). `game/map_squares` stops its threads then, and waits a second for them at most |

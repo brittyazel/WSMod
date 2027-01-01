@@ -16,6 +16,7 @@
 
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/files.h"
+#include "../../platform/game/far_glow.h"
 #include "../../platform/game/sky_things.h"
 #include "../../platform/game/picture_range.h"
 #include "../../platform/game/world.h"
@@ -96,6 +97,10 @@ static void frame_lit(ID3D11DeviceContext* context) {
     const WSModGlowUse glow = wsmod_surface_glow_bind(context);
     wsmod_game_passes_set(context, &g_in_use, wsmod_game_lights_day(), brightest, glow);
     g_glow_bound = true;
+    const WSModLightingConstants constants = wsmod_lighting_constants(&g_in_use, false, 0.0f, brightest);
+    const WSModSkiesGlow outdoors = wsmod_world_skies_glow();
+    const WSModFarGlow far_glow = wsmod_lighting_far_glow(&g_in_use, &constants, &outdoors);
+    wsmod_far_glow_set(light_is_ours() ? &far_glow : nullptr);
 }
 
 /// When the game makes a pixel shader.
@@ -171,6 +176,7 @@ static void device_lost() {
     g_context = nullptr;
     wsmod_game_lights_set(nullptr);
     wsmod_world_skies_set(nullptr);
+    wsmod_far_glow_set(nullptr);
 }
 
 /// Once a frame: what is known of the skies' models is for as long as they are there; and the frame is shown in HDR.

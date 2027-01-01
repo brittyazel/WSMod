@@ -1,5 +1,5 @@
 // sea_shaders.h - compiled from sea.hlsl by tools/build_shaders.py. Do not edit; run the script.
-// Made from: 8524d3e507c89cd13db27d3d404b037788a63800bf683fbc4229dae690dc79e9
+// Made from: ac23366f77d03cbfc7daa423422816e81cad1a8c364eac923b9bfbee668c991c
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

@@ -30,6 +30,7 @@ typedef struct {
     float axes[3][4];
     float view[4];
     float screen[4]; ///< 1 / its size; and where the detailed world starts to fade, and where it is gone.
+    float glow[4]; ///< How bright what glows by itself is drawn: a WSModFarGlow.
     float clouds[4]; ///< Where their shadows are measured from, relative to the middle; and how dark they are at most.
 } WSModFarConstants;
 

@@ -152,6 +152,23 @@ static void test_constants() {
     CHECK(wsmod_lighting_constants(&dimmed, false, 0.0f, 1.0f).sky_brightness == 1.0f);
 }
 
+/// What glows far away: as bright as it is without halos and HDR, and with them by what they would add close by to a thing
+/// as bright as white.
+static void test_far_glow() {
+    const WSModSkiesGlow night = {.from = 0.2f, .strength = 0.5f};
+    const WSModSkiesGlow unknown = {};
+    WSModLightingOptions options = {.halo_percent = 200, .hdr_glow_percent = 250, .hdr_expand_percent = 160};
+    WSModLightingConstants constants = wsmod_lighting_constants(&options, false, 1.0f, 1.0f);
+    WSModFarGlow glow = wsmod_lighting_far_glow(&options, &constants, &night);
+    CHECK(fabsf(glow.times - 1.9f) < 1e-5f && glow.bloom_from == 0.2f && glow.bloom_strength == 0.5f);
+    CHECK(wsmod_lighting_far_glow(&options, &constants, &unknown).times == 1.0f);
+    constants = wsmod_lighting_constants(&options, false, 1.0f, 3.0f);
+    glow = wsmod_lighting_far_glow(&options, &constants, &night);
+    CHECK(fabsf(glow.times - (powf(2.5f, 1.0f / 2.2f) + 0.9f)) < 1e-5f);
+    options.halo_percent = 10; // darker than what glows
+    CHECK(fabsf(wsmod_lighting_far_glow(&options, &constants, &night).times - powf(2.5f, 1.0f / 2.2f)) < 1e-5f);
+}
+
 /// HDR's keys: off, and both brightnesses on auto, which is 0, unless they are set; and the picture keeps what is past white for HDR alone, never
 /// when it is the game's own.
 static void test_hdr() {
@@ -191,6 +208,7 @@ int main() {
     test_lights();
     test_tune();
     test_constants();
+    test_far_glow();
     test_hdr();
     return check_report();
 }

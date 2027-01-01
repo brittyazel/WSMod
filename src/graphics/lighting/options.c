@@ -5,6 +5,8 @@
 
 #include "options.h"
 
+#include "../../platform/game/picture_light.h"
+
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -202,4 +204,15 @@ WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* opti
     constants.sky_brightness = by_day * day + (1.0f - day);
     constants.keep_hue = (float)options->keep_hue_percent / 100.0f;
     return constants;
+}
+
+/// Its own light as the last color pass raises it, in the picture's steps, and what the bloom adds.
+WSModFarGlow wsmod_lighting_far_glow(const WSModLightingOptions* options, const WSModLightingConstants* constants,
+                                     const WSModSkiesGlow* glow) {
+    const float raised = powf(fmaxf(constants->glow, 1.0f), 1.0f / WSMOD_PICTURE_POWER);
+    const float halo = fmaxf((float)options->halo_percent / 100.0f - glow->from, 0.0f) * glow->strength;
+    const WSModFarGlow far_glow = {
+            .times = raised + halo, .bloom_from = glow->from, .bloom_strength = glow->strength,
+        };
+    return far_glow;
 }

@@ -24,6 +24,7 @@ cbuffer Far : register(b11) { // laid out as WSModFarConstants (far_view.h)
     float4 axes[3]; // of the view, in the world: to the right, up, and forward
     float4 view; // xy: 1 / how much it is stretched; zw: from the depth to meters along it
     float4 screen; // xy: 1 / its size; zw: where the detailed world starts to fade, and where it is gone
+    float4 own_glow; // how bright what glows by itself is drawn: x times; y, z: from where on and how much the bloom adds
     float4 clouds; // where their shadows are measured from, relative to the middle; w: how dark they are at most
 };
 
@@ -50,6 +51,14 @@ float under_clouds(float3 place) {
     const float3 there = from + TO_CLOUDS * ((CLOUDS_UP_M - from.y) / TO_CLOUDS.y);
     // the cube has south and north the other way around
     return 1 - sky_around.SampleLevel(wrapped_smooth, float3(there.xy, -there.z), 0).a * clouds.w;
+}
+
+// What is drawn of a thing's own glow. In all it gives own_glow.x times its light; of what is bright enough for the bloom
+// that is a part, and so much less is drawn.
+float3 glow_drawn(float3 glow) {
+    const float in_all = max(glow.r, max(glow.g, glow.b)) * own_glow.x;
+    const float itself = in_all <= own_glow.y ? in_all : (in_all + own_glow.y * own_glow.z) / (1 + own_glow.z);
+    return glow * own_glow.x * (itself / max(in_all, 0.0001));
 }
 
 // The sky's light on a surface, as the game's shaders add the nine numbers up.

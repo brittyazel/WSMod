@@ -183,6 +183,6 @@ float4 simple_ps(SimplePixel pixel, bool clockwise : SV_IsFrontFace) : SV_Target
         return 0;
     }
     const float3 facing = clockwise ? -pixel.normal : pixel.normal;
-    const float3 color = pixel.color * light_on(normalize(facing), pixel.place) + pixel.glow;
+    const float3 color = pixel.color * light_on(normalize(facing), pixel.place) + glow_drawn(pixel.glow);
     return float4(hazy(color, pixel.position, pixel.place, pixel.most_haze), pixel.opacity);
 }

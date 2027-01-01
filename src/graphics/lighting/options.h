@@ -13,6 +13,7 @@
 #include "light_balance.h"
 #include "world_skies.h"
 
+#include "../../platform/game/far_glow.h"
 #include "../../utils/ini.h"
 
 #include <stddef.h>
@@ -144,5 +145,16 @@ void wsmod_lighting_options_say(const WSModLightingOptions* options, char* text,
 /// @return The constants.
 [[nodiscard]] WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, bool original,
                                                               float day, float brightest);
+
+/// Call for how bright things far away that glow by themselves are to be drawn. Close by such a thing has a halo, and is
+/// brighter in HDR. Far away it is no bright pixels but a part of a large dim surface, which neither would take for a
+/// light: so it is given the light there that it has in all close by, were it as bright as white.
+///
+/// @param options    The settings.
+/// @param constants  What the shaders are given.
+/// @param glow       How light glows outdoors.
+/// @return How bright.
+[[nodiscard]] WSModFarGlow wsmod_lighting_far_glow(const WSModLightingOptions* options,
+                                                   const WSModLightingConstants* constants, const WSModSkiesGlow* glow);
 
 #endif

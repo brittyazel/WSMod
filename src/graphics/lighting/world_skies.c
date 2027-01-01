@@ -20,6 +20,7 @@
 /// Where a sky has from what light on things glow in it. The game sets that for the hour each time it works the sky
 /// out, then mixes the skies' by how much of each there is (FUN_1407c4fc0).
 static constexpr size_t SKY_GLOW_FROM = 0xa7c;
+static constexpr size_t SKY_GLOW_STRENGTH = 0xa80; ///< And how strongly that is added to the picture.
 
 static bool g_changing; ///< False: the skies are the game's.
 static WSModSkiesLook g_look;
@@ -35,12 +36,14 @@ static struct {
     float day; ///< and that times how much of a day it is in them, ...
     float night; ///< ... or of a night.
     float untold; ///< How much are the others.
-    float glow_from; ///< From what light on things glow outdoors.
+    float glow_from; ///< From what light on things glow outdoors,
+    float glow_strength; ///< and how strongly.
     float painted; ///< How much of what is seen of the sky are those with a painting.
 } g_frame;
 
 /// From what light on things glowed outdoors in the last frame; 0: not known yet.
 static float g_outdoors_glow;
+static float g_outdoors_strength; ///< And how strongly.
 
 /// Before the game works a sky out: looks whether it has a day.
 ///
@@ -57,6 +60,7 @@ static void start_frame(const uint8_t* sky) {
     const bool other_world = skies != g_frame.skies;
     if (other_world) {
         g_outdoors_glow = 0.0f;
+        g_outdoors_strength = 0.0f;
     }
     if (other_world || g_frame.ended) {
         memset(&g_frame, 0, sizeof g_frame);
@@ -72,6 +76,9 @@ static void add_outdoors(const uint8_t* sky, const float share) {
     float glow_from;
     memcpy(&glow_from, sky + SKY_GLOW_FROM, sizeof glow_from);
     g_frame.glow_from += share * glow_from;
+    float glow_strength;
+    memcpy(&glow_strength, sky + SKY_GLOW_STRENGTH, sizeof glow_strength);
+    g_frame.glow_strength += share * glow_strength;
     if (g_hour_day < 0.0f) {
         g_frame.untold += share;
         return;
@@ -162,6 +169,7 @@ void wsmod_world_skies_frame_end() {
     const float share = g_frame.told + g_frame.untold;
     if (share > 0.0f) {
         g_outdoors_glow = g_frame.glow_from / share;
+        g_outdoors_strength = g_frame.glow_strength / share;
     }
     g_frame.ended = true;
 }
@@ -176,6 +184,11 @@ float wsmod_world_skies_day(const float by_the_light) {
 float wsmod_world_skies_night() {
     const float share = g_frame.told + g_frame.untold;
     return share > 0.0f ? g_frame.night / share : 0.0f;
+}
+
+/// Of the last frame.
+WSModSkiesGlow wsmod_world_skies_glow() {
+    return (WSModSkiesGlow){.from = g_outdoors_glow, .strength = g_outdoors_strength};
 }
 
 /// At most all of it, however the shares were rounded.

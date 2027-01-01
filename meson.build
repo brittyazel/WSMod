@@ -100,6 +100,7 @@ platform_sources = files(
     'src/platform/game/outdoor_light.c',
     'src/platform/game/pass_run.c',
     'src/platform/game/picture_file.c',
+    'src/platform/game/far_glow.c',
     'src/platform/game/picture_range.c',
     'src/platform/game/picture_shaders.c',
     'src/platform/game/render_stage.c',

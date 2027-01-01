@@ -245,7 +245,7 @@ static void give_day() {
 /// @param share  How much of the sky there is, 0 to 1.
 /// @return The red it has after.
 static float sky_of(const size_t which, const uint16_t* name, const uint32_t time, const float share) {
-    static alignas(8) uint8_t sky[0xa80];
+    static alignas(8) uint8_t sky[0xa90];
     static alignas(8) uint8_t models[2][0x40];
     static alignas(8) uint8_t resources[2][0x20];
     static alignas(64) uint16_t names[2][128];
@@ -299,7 +299,7 @@ static float g_outdoors_glow = 0.5f; ///< From what light on things glow outdoor
 /// @return From what light on the picture glows.
 static float glows_from(const Place to, const Place from, const float in) {
     const float LIGHTS[3] = {g_outdoors_glow, 0.05f, 0.7f};
-    static alignas(8) uint8_t room_skies[3][0xa80];
+    static alignas(8) uint8_t room_skies[3][0xa90];
     static alignas(8) uint8_t skies[0x10c0];
     put(g_worlds[0] + 0x120, skies);
     const float rooms = (to != OUTDOORS ? in : 0.0f) + (from != OUTDOORS ? 1.0f - in : 0.0f);
@@ -316,6 +316,7 @@ static float glows_from(const Place to, const Place from, const float in) {
         put(room_skies[place] + 0x18, skies);
         for (int again = 0; again < (outdoors ? 2 : 1); again++) {
             memcpy(room_skies[place] + 0xa7c, &LIGHTS[place], sizeof LIGHTS[place]); // the game sets it each time
+            memcpy(room_skies[place] + 0xa80, outdoors ? &half : &none, sizeof half); // how strongly
             g_set_sky(room_skies[place], 0);
         }
         float light;
@@ -346,9 +347,10 @@ static float glow_of(const uint8_t* sky) {
 static void test_room_glow() {
     g_world = g_worlds[0];
     CHECK(same(glows_from(MINE, OUTDOORS, 1.0f), 0.05f)); // not asked for yet
+    CHECK(same(wsmod_world_skies_glow().from, 0.5f) && same(wsmod_world_skies_glow().strength, 0.5f)); // outdoors'
     static uint8_t other_skies[0x10c0]; // the outdoors of another world is not this one's
     put(g_worlds[0] + 0x120, other_skies);
-    static alignas(8) uint8_t other[0xa80];
+    static alignas(8) uint8_t other[0xa90];
     constexpr float one = 1.0f;
     constexpr float low = 0.01f;
     memcpy(other + 0x54, &one, sizeof one);
@@ -368,7 +370,7 @@ static void test_room_glow() {
     CHECK(same(glows_from(OUTDOORS, OUTDOORS, 1.0f), 0.5f));
     g_set_sky(other, 0);
     CHECK(glow_of(other) == low); // a sky in a window of the interface
-    static alignas(8) uint8_t third[0xa80]; // one of the game's third kind
+    static alignas(8) uint8_t third[0xa90]; // one of the game's third kind
     memcpy(third + 0x58, &one, sizeof one);
     memcpy(third + 0xa7c, &low, sizeof low);
     memcpy(third + 0x18, g_worlds[0] + 0x120, sizeof(void*));

@@ -15,6 +15,7 @@
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/textures.h"
+#include "../../platform/game/far_glow.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/outdoor_light.h"
 #include "../../platform/game/render_stage.h"
@@ -226,6 +227,8 @@ static bool draw_land(const uint8_t* scene, ID3D11RenderTargetView* light, ID3D1
     fill_light(&outdoors, constants);
     find_clouds(scene);
     fill_clouds(scene, constants);
+    const WSModFarGlow glow = wsmod_far_glow();
+    memcpy(constants->glow, &glow, sizeof glow);
     void* picture;
     memcpy(&picture, (const uint8_t*)wsmod_outdoor_light_of(scene) + BLOCK_SKY_PICTURE, sizeof picture);
     alignas(16) float to_picture[4];

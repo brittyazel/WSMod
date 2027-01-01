@@ -28,6 +28,12 @@ typedef struct {
     float room_glow;
 } WSModSkiesLook;
 
+/// How light glows outdoors.
+typedef struct {
+    float from; ///< What is brighter than this glows, by as much as it is.
+    float strength; ///< How much of that is added to the picture.
+} WSModSkiesGlow;
+
 /// Call from the feature's apply: watches the game work out its skies. They stay the game's until
 /// wsmod_world_skies_set.
 ///
@@ -55,6 +61,11 @@ void wsmod_world_skies_frame_end();
 ///
 /// @return 0 by day to 1 at night.
 [[nodiscard]] float wsmod_world_skies_night();
+
+/// Call to learn how light glows outdoors.
+///
+/// @return As it was in the last frame; all 0 while that is not known.
+[[nodiscard]] WSModSkiesGlow wsmod_world_skies_glow();
 
 /// Call to learn how much of the sky that is seen is a painted picture.
 ///
