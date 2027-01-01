@@ -45,11 +45,11 @@ static void test_automatic() {
 /// What is set goes before what the system says; a brightest below white leaves no room, not less than none.
 static void test_set() {
     const WSModHdrDisplay display = {.hdr = true, .white_nits = 240.0f, .peak_nits = 480.0f};
-    const WSModLightingOptions set = {.hdr_white_nits = 300, .hdr_peak_nits = 1500, .hdr_highlights_percent = 50};
+    const WSModLightingOptions set = {.hdr_paper_white_nits = 300, .hdr_peak_nits = 1500, .hdr_highlights_percent = 50};
     const WSModHdrLook look = wsmod_hdr_look(&display, &set);
     CHECK(same(look.white_nits, 300.0f) && same(look.room, 4.0f) && same(look.strength, 0.5f));
 
-    const WSModLightingOptions dim = {.hdr_white_nits = 300, .hdr_peak_nits = 200};
+    const WSModLightingOptions dim = {.hdr_paper_white_nits = 300, .hdr_peak_nits = 200};
     CHECK(wsmod_hdr_look(&display, &dim).room == 0.0f);
 }
 

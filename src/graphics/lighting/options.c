@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-const char* const WSMOD_LIGHTING_KEYS[] = {"hdr", "hdr_white_nits", "hdr_peak_nits", "debug_tune", nullptr};
+const char* const WSMOD_LIGHTING_KEYS[] = {"hdr", "hdr_paper_white_nits", "hdr_peak_nits", "debug_tune", nullptr};
 
 /// One of the values the light's look is made of: its key in the file debug_tune reads, its field, the least and the
 /// most it can be, and what it is.
@@ -35,8 +35,8 @@ static const LookValue LOOK[] = {
         {FIELD(lamp_least_percent), 0, 400, 25},
         {FIELD(lamp_reach_percent), 100, 200, 115},
         {FIELD(bloom_limit_percent), 100, 400, 200},
-        {FIELD(hdr_white_nits), 0, 1000, 0},
-        {FIELD(hdr_peak_nits), 0, 10000, 0},
+        {FIELD(hdr_paper_white_nits), 0, 1000, 200},
+        {FIELD(hdr_peak_nits), 0, 10000, 450},
         {FIELD(hdr_highlights_percent), 0, 400, 100},
         {FIELD(hdr_expand_percent), 100, 500, 160},
         {FIELD(hdr_expand_from_percent), 0, 95, 60},
@@ -101,7 +101,7 @@ bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOp
         memcpy((char*)out + LOOK[i].field, &LOOK[i].chosen, sizeof LOOK[i].chosen);
     }
     return wsmod_ini_section_flag(section, "hdr", &out->hdr, err, err_size) &&
-        read_nits(section, "hdr_white_nits", 80, 1000, &out->hdr_white_nits, err, err_size) &&
+        read_nits(section, "hdr_paper_white_nits", 80, 1000, &out->hdr_paper_white_nits, err, err_size) &&
         read_nits(section, "hdr_peak_nits", 100, 10000, &out->hdr_peak_nits, err, err_size) &&
         wsmod_ini_section_flag(section, "debug_tune", &out->debug_tune, err, err_size);
 }

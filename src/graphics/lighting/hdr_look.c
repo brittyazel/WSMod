@@ -19,8 +19,8 @@ WSModHdrLook wsmod_hdr_look(const WSModHdrDisplay* display, const WSModLightingO
         return look;
     }
     look.white_nits = display->white_nits > 0.0f ? display->white_nits : STANDARD_WHITE_NITS;
-    if (options->hdr_white_nits > 0) {
-        look.white_nits = (float)options->hdr_white_nits;
+    if (options->hdr_paper_white_nits > 0) {
+        look.white_nits = (float)options->hdr_paper_white_nits;
     }
     float peak = display->peak_nits > 0.0f && display->peak_nits < MOST_NITS ? display->peak_nits : MOST_NITS;
     if (options->hdr_peak_nits > 0) {

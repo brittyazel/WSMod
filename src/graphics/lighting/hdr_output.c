@@ -372,7 +372,7 @@ static void settle(const WSModLightingOptions* options, const bool off) {
     }
     wsmod_log("lighting: frames are shown in HDR10: white %.0f nits (%s), up to %.0f nits (the monitor says %.0f), "
               "past white %.0f%%, %s", (double)look.white_nits,
-              options->hdr_white_nits > 0 ? "set" : g_display.white_nits > 0.0f ? "the system's" : "the standard's",
+              options->hdr_paper_white_nits > 0 ? "set" : g_display.white_nits > 0.0f ? "the system's" : "the standard's",
               (double)(look.white_nits * (look.room + 1.0f)), (double)g_display.peak_nits, (double)look.strength * 100.0,
               g_display.wine ? "Wine" : "Windows");
 }

@@ -36,7 +36,7 @@ typedef struct {
     uint32_t lamp_least_percent; ///< And at least, on bright ground.
     uint32_t lamp_reach_percent; ///< How far they reach; 100: as in the game.
     uint32_t bloom_limit_percent; ///< The brightest light the bloom is given.
-    uint32_t hdr_white_nits; ///< How bright white is on an HDR monitor; 0: as the system shows other programs'.
+    uint32_t hdr_paper_white_nits; ///< How bright white is on an HDR monitor; 0: as the system shows other programs'.
     uint32_t hdr_peak_nits; ///< The brightest the monitor is given; 0: what it says it can.
     uint32_t hdr_highlights_percent; ///< How far light past white goes there; 0: not at all.
     uint32_t hdr_expand_percent; ///< How bright the world's white is there, of the interface's; 100: as bright.
@@ -73,10 +73,14 @@ typedef struct {
     "# interface stay as bright as they are. Turn HDR on in the system first, and play in a window or borderless: the\n" \
     "# game's exclusive full screen cannot show it. Experimental.\n" \
     "hdr = no\n" \
-    "# How bright white is then, in nits (80 to 1000). auto = as bright as the system shows other programs' white.\n" \
-    "hdr_white_nits = auto\n" \
-    "# The brightest the monitor is given, in nits (100 to 10000). auto = what it says it can show, 1000 at most.\n" \
-    "hdr_peak_nits = auto\n"
+    "# Paper white: how bright plain white is then, and with it the whole picture and the interface, in nits (80 to\n" \
+    "# 1000). Raise it in a bright room, lower it in a dark one: text should be easy to read and not glare. The nearer\n" \
+    "# it is to the peak, the less the sun and lights stand out. auto = as the system shows other programs' white.\n" \
+    "hdr_paper_white_nits = 200\n" \
+    "# Peak: the brightest your monitor can show, in nits (100 to 10000); its maker or a review says it. Too high, and\n" \
+    "# the sun and bright clouds lose their detail; too low, and they are dull. Many OLED monitors have 400 to 450 in\n" \
+    "# one of their HDR modes and 1000 in another. auto = what the monitor says, 1000 at most; some say it wrong.\n" \
+    "hdr_peak_nits = 450\n"
 
 /// The section of diagnostics.ini: the debugging key.
 #define WSMOD_LIGHTING_DIAGNOSTICS_SETTINGS \

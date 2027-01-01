@@ -104,7 +104,8 @@ static void test_lights() {
     CHECK(strcmp(said, "sun_from_sky_percent 0, moon_saturation_percent 80, sky_brightness_percent 60, "
         "sky_haze_percent 40, keep_hue_percent 40, sun_shine_percent 250, room_to_shade_percent 40, "
         "room_glow_start_percent 35, ground_most_percent 110, lamp_most_percent 300, lamp_least_percent 0, "
-        "lamp_reach_percent 125, bloom_limit_percent 300, hdr_white_nits 0, hdr_peak_nits 0, hdr_highlights_percent 50, hdr_expand_percent 250, hdr_expand_from_percent 70, hdr_detail_percent 30") == 0);
+        "lamp_reach_percent 125, bloom_limit_percent 300, hdr_paper_white_nits 0, hdr_peak_nits 0, "
+        "hdr_highlights_percent 50, hdr_expand_percent 250, hdr_expand_from_percent 70, hdr_detail_percent 30") == 0);
     char no_room[24];
     wsmod_lighting_options_say(&options, no_room, sizeof no_room);
     CHECK(strcmp(no_room, "sun_from_sky_percent 0,") == 0);
@@ -146,18 +147,20 @@ static void test_constants() {
     CHECK(wsmod_lighting_constants(&dimmed, false, 0.0f, false).sky_brightness == 1.0f);
 }
 
-/// HDR's keys: off and by the system unless they are set; and the picture keeps what is past white for HDR alone, never
+/// HDR's keys: off, white at 200 nits and the peak at 450 unless they are set, 0 for auto; and the picture keeps what is past white for HDR alone, never
 /// when it is the game's own.
 static void test_hdr() {
     char err[256];
     WSModLightingOptions options;
     CHECK(read_options("lighting", "", read_lighting, &options, err, sizeof err) && !options.hdr &&
-        options.hdr_white_nits == 0 && options.hdr_peak_nits == 0 && options.hdr_highlights_percent == 100 &&
+        options.hdr_paper_white_nits == 200 && options.hdr_peak_nits == 450 && options.hdr_highlights_percent == 100 &&
         options.hdr_expand_percent == 160 && options.hdr_expand_from_percent == 60 &&
         options.hdr_detail_percent == 100);
-    CHECK(read_options("lighting", "hdr = yes\nhdr_white_nits = 250\nhdr_peak_nits = 800\n", read_lighting, &options, err,
-            sizeof err) && options.hdr && options.hdr_white_nits == 250 && options.hdr_peak_nits == 800);
-    CHECK(rejects("lighting", read_lighting, "hdr_white_nits = 79\n", "hdr_white_nits"));
+    CHECK(read_options("lighting", "hdr = yes\nhdr_paper_white_nits = 250\nhdr_peak_nits = 800\n", read_lighting, &options, err,
+            sizeof err) && options.hdr && options.hdr_paper_white_nits == 250 && options.hdr_peak_nits == 800);
+    CHECK(read_options("lighting", "hdr_paper_white_nits = auto\nhdr_peak_nits = Auto\n", read_lighting, &options, err,
+            sizeof err) && options.hdr_paper_white_nits == 0 && options.hdr_peak_nits == 0);
+    CHECK(rejects("lighting", read_lighting, "hdr_paper_white_nits = 79\n", "hdr_paper_white_nits"));
     CHECK(rejects("lighting", read_lighting, "hdr_peak_nits = 10001\n", "hdr_peak_nits"));
     CHECK(wsmod_lighting_constants(&options, false, 1.0f, true).highlights == 1.0f &&
         wsmod_lighting_constants(&options, false, 1.0f, false).highlights == 0.0f &&
