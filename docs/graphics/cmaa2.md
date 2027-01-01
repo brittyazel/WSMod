@@ -128,8 +128,8 @@ plants.
 | CMAA2 alone | 0.12 ms |
 | `cmaa2` with the last frame | 0.22 ms |
 
-Measured outside the game (2026-12-26), before dark edges and thin lines were looked for. It takes
-about 95 MB of video memory at that size.
+Measured outside the game (2026-12-26). That dark edges are looked for too takes 0.02 ms more on a night's frame, and
+softening thin lines nothing that could be told (2027-01-01). It takes about 95 MB of video memory at that size.
 
 It has no settings.
 

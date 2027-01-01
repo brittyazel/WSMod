@@ -43,8 +43,7 @@ bends what it reflects. WSMod does not touch it.
 2. **Far things have no cloud shadows.** The sun's light is multiplied by 1 - 0.6 * the cloud over a place. The 0.6 is
    one number for the whole game (`0xc56280`), and a switch of the scene's, which is on (read in the running game). The
    cloud is the alpha of the sky's cube picture, looked up 500 m up along one fixed way, 45 degrees up, in every zone.
-   Fixed on 2027-01-01: the far land and what stands on it have the same, by the same arithmetic (`under_clouds` in
-   `far_view.hlsl`). `godrays` are as much weaker under clouds since the same day. Left: the fixed way is not where
+   Fixed on 2027-01-01: the far land and what stands on it have the same, by the same arithmetic (`game/clouds.hlsl`). `godrays` are as much weaker under clouds since the same day. Left: the fixed way is not where
    `skybox` has the sun, near or far.
 3. **See-through things keep the game's light.** Glass, particles, and ribbons read the same block of numbers as the
    rest, and `lighting` changed only what one function (`FUN_14025e8c0`) made of it for solid things. By day that was

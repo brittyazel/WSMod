@@ -19,6 +19,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "beam_sizes.h"
+#include "../../platform/game/clouds.hlsl"
 #include "../../platform/game/shading.h"
 
 cbuffer LightingCamera : register(b0) { // the lighting's cb0, as the game bound it
@@ -110,15 +111,14 @@ float3 to_the_sun() {
     return dot(along, straight_up()) < 0 ? -along : along;
 }
 
-/// How much of the sun's light the clouds let through to a place, as LightSunSkyPS works it out for what it lights.
+/// How much of the sun's light the clouds let through to a place, by the lighting's own constants.
 ///
 /// @param place  The place, in view space.
 /// @return 0 to 1.
 float under_clouds(const float3 place) {
-    const float3 from = place - light[10].xyz;
-    const float3 there = from + to_clouds.xyz * dot(clouds_plane, float4(from, 1));
-    const float3 way = float3(dot(there, to_world[0].xyz), dot(there, to_world[1].xyz), dot(there, to_world[2].xyz));
-    return 1 - sky_around.SampleLevel(sky_sampler, way, 0).a * light[10].w;
+    const float3x3 to_sky = {to_world[0].xyz, to_world[1].xyz, to_world[2].xyz};
+    return through_clouds(sky_around, sky_sampler, place - light[10].xyz, to_clouds.xyz, clouds_plane, to_sky,
+                          light[10].w);
 }
 
 /// How much of the beams shows in a direction.

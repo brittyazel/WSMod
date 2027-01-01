@@ -70,7 +70,7 @@ constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 /// night, and is not dimmed. Where shadows are lifted (indoors, where the game's "sun" is a light from straight above
 /// that nothing casts a shadow in) nothing is changed.
 ///
-/// @param block    A copy of the block; changed.
+/// @param block    The block; changed.
 /// @param balance  How.
 /// @param day      How much of a day it is, 0 to 1.
 /// @param night    How much of a night it is, 0 to 1: with `day` 1 together, or both 0 in a place that is always dark.
@@ -89,7 +89,7 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
 /// Celestion at noon brighter than the shade outside, and at midnight more than twice as bright. One that is darker
 /// stays as it is.
 ///
-/// @param block    A copy of the room's block; changed: what comes from above, from all around, and its highlights.
+/// @param block    The room's block; changed: what comes from above, from all around, and its highlights.
 /// @param balance  How.
 /// @param up       The way up, as wsmod_ground_light takes it.
 /// @param ground   The light outdoors.

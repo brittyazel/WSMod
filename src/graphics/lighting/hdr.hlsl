@@ -14,7 +14,7 @@
 
 Texture2D<float4> picture : register(t0);
 
-// laid out as Constants in hdr_output.c
+// laid out as WSModHdrLook (hdr_look.h)
 cbuffer display : register(b0) {
     float white_nits; // how bright white is; 0: no HDR, the picture is shown as it is
     float room; // how far past white the monitor goes: its brightest in whites, less 1

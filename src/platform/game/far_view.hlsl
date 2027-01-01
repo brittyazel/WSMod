@@ -8,6 +8,7 @@
 #ifndef WSMOD_GAME_FAR_VIEW_HLSL
 #define WSMOD_GAME_FAR_VIEW_HLSL
 
+#include "clouds.hlsl"
 #include "map_sizes.h"
 #include "shading.h"
 
@@ -24,8 +25,10 @@ cbuffer Far : register(b11) { // laid out as WSModFarConstants (far_view.h)
     float4 axes[3]; // of the view, in the world: to the right, up, and forward
     float4 view; // xy: 1 / how much it is stretched; zw: from the depth to meters along it
     float4 screen; // xy: 1 / its size; zw: where the detailed world starts to fade, and where it is gone
-    float4 own_glow; // how bright what glows by itself is drawn: x times; y, z: from where on and how much the bloom adds
+    float4 own_glow; // how bright what glows by itself is drawn: x times; from y on the bloom adds z of it
     float4 clouds; // where their shadows are measured from, relative to the middle; w: how dark they are at most
+    float4 clouds_way; // the way to them, in the world
+    float4 clouds_plane; // how far along it they are
 };
 
 TextureCube<float4> sky_around : register(t18); // its alpha is how much cloud there is
@@ -37,20 +40,13 @@ SamplerState wrapped_smooth : register(s15);
 static const float END_FADE_M = 1800; // from here on the land fades into the sky, ...
 static const float END_M = WSMOD_LAND_END_M; // ... to be gone where the game's ends
 
-// The way all shadows of clouds fall from, in the world, and how high the clouds are taken to be, in meters. Both are
-// the game's own (0xb7a860 and 0xc403c0, build 16042), and the same in every zone: with others there would be a line in the
-// shadows where the detailed world ends.
-static const float3 TO_CLOUDS = float3(-0.5, 0.70710678, -0.5);
-static const float CLOUDS_UP_M = 500;
-
-// How much of the sun's light the clouds let through to a place, as LightSunSkyPS works it out.
+// How much of the sun's light the clouds let through to a place.
 //
 // place  Where it is, relative to the middle.
 float under_clouds(float3 place) {
-    const float3 from = place - clouds.xyz;
-    const float3 there = from + TO_CLOUDS * ((CLOUDS_UP_M - from.y) / TO_CLOUDS.y);
-    // the cube has south and north the other way around
-    return 1 - sky_around.SampleLevel(wrapped_smooth, float3(there.xy, -there.z), 0).a * clouds.w;
+    static const float3x3 TO_SKY = {1, 0, 0, 0, 1, 0, 0, 0, -1}; // the cube has south and north the other way around
+    return through_clouds(sky_around, wrapped_smooth, place - clouds.xyz, clouds_way.xyz, clouds_plane,
+                          TO_SKY, clouds.w);
 }
 
 // What is drawn of a thing's own glow. In all it gives own_glow.x times its light; of what is bright enough for the bloom

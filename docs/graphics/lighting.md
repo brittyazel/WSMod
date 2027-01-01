@@ -162,9 +162,20 @@ As the block itself is changed, the far land of `distance_render` is lit alike: 
 
 ## What it costs
 
-About 60 MB of video memory at 3440x1440, for the larger pictures. No draws are added. Sharing out a scene's light took
-65 ns outside the game, and a lamp 28 ns. In a crowd in Thayd, turning it on and off made no difference that could be
-told from the noise (2026-12-28, Wine and DXVK, Radeon RX 7900 XT). The graphics card's time was not measured by itself.
+Video memory at 3440x1440: about 60 MB for the larger pictures, 20 MB for the copy of what glows, and 80 MB more with
+HDR, for the picture the game draws into and `cmaa2`'s finer last frame.
+
+Sharing out a scene's light took 65 ns outside the game, and a lamp 28 ns. In a crowd in Thayd, turning it on and off
+made no difference that could be told from the noise (2026-12-28, Wine and DXVK, Radeon RX 7900 XT).
+
+| 3440x1440, Radeon RX 7900 XT, DXVK | Graphics card's time a frame |
+|---|---|
+| The copy of what glows | 0.017 ms |
+| The bloom's first step, without and with halos | 0.008 and 0.014 ms |
+| HDR: showing the finished frame | 0.04 ms |
+| HDR in all, with `cmaa2`'s part | 0.17 ms |
+
+The first two were measured outside the game, with HDR in it (2026-12-31 and 2027-01-01).
 
 ## Files
 

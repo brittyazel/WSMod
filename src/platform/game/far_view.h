@@ -32,6 +32,8 @@ typedef struct {
     float screen[4]; ///< 1 / its size; and where the detailed world starts to fade, and where it is gone.
     float glow[4]; ///< How bright what glows by itself is drawn: a WSModFarGlow.
     float clouds[4]; ///< Where their shadows are measured from, relative to the middle; and how dark they are at most.
+    float clouds_way[4]; ///< The way to them, and how far along it they are (WSModClouds).
+    float clouds_plane[4];
 } WSModFarConstants;
 
 /// The registers of far_view.hlsl, which none of the game's shaders use. Those from WSMOD_FAR_FREE_TEXTURES on are for
