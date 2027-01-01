@@ -5,14 +5,14 @@
 
 #include "picture_range.h"
 
-static bool g_past_white;
+static float g_brightest = 1.0f;
 
 /// Kept for the frame.
-void wsmod_picture_range_set(const bool past_white) {
-    g_past_white = past_white;
+void wsmod_picture_range_set(const float brightest) {
+    g_brightest = brightest > 1.0f ? brightest : 1.0f;
 }
 
 /// As it was set.
-bool wsmod_picture_range_past_white() {
-    return g_past_white;
+float wsmod_picture_range() {
+    return g_brightest;
 }

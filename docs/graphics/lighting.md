@@ -110,13 +110,14 @@ With `hdr = yes` the finished frame can go past white too (`hdr_output`):
 - **Before a frame is shown** `hdr.hlsl` draws that picture into the swap chain, which has 10 bits a color: as light in
   HDR10, past white held below the monitor's brightest (the first 45% of the way there is left alone, so that
   clouds keep their shading), or, if the monitor is not in HDR, as it is. The monitor is
-  looked at once a second (`hdr_display`), so HDR can be turned on and off, and the window moved, while the game runs.
+  looked at once a second (`hdr_display`), so HDR can be turned on and off, and the window moved, while the game runs. How bright the
+  system's white is, which `auto` needs, is asked only when it may be another: Windows goes through its monitors for it.
 - **Steps become light** the way the system does it for programs without HDR, so that the picture looks the same: by the
   power 2.2 under Wine, whose desktops do so, and by sRGB's curve on Windows. White is as bright as Windows' own, or 203
   nits where the system does not say (`hdr_look`).
 - **When the game copies its frame** (`FUN_1402ad410`, for a screenshot) it is given one in 8 bits.
 
-`cmaa2` is told that the picture goes past white (`game/picture_range`), and smooths it folded into its 8 bits
+`cmaa2` is told how far past white the monitor shows the picture (`game/picture_range`), and smooths it folded into its 8 bits
 ([cmaa2.md](cmaa2.md)).
 
 With `debug_tune` the values can be changed in `lighting_tune.txt` while the game runs (`hdr_expand_percent` and the

@@ -18,6 +18,7 @@
 /// What is known of the monitor the game's window is on.
 typedef struct {
     bool hdr; ///< It is in HDR.
+    const void* monitor; ///< Which it is: only to compare.
     bool wine; ///< The system is Wine, not Windows.
     float white_nits; ///< How bright the system shows other programs' white; 0: not known.
     float peak_nits; ///< The brightest it says it can show; 0: not known.

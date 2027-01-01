@@ -26,10 +26,10 @@ void wsmod_cmaa2_passes_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 /// @param picture  The picture.
 /// @param width    Its width, in pixels.
 /// @param height   Its height.
-/// @param past_white  Whether it goes past white (game/picture_range).
+/// @param brightest  How bright the monitor shows it, white being 1 (game/picture_range); 1: it ends at white.
 /// @return False if something could not be made (logged once).
 [[nodiscard]] bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* context, ID3D11ShaderResourceView* picture,
-                                               UINT width, UINT height, bool past_white);
+                                               UINT width, UINT height, float brightest);
 
 /// Call after that to get at it.
 ///

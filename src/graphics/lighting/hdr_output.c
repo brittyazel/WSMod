@@ -8,6 +8,7 @@
 #include "hdr_display.h"
 #include "hdr_look.h"
 #include "hdr_shaders.h"
+#include "hdr_sizes.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/constants.h"
@@ -17,6 +18,7 @@
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/picture_range.h"
 #include "../../platform/game/window_layout.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -112,6 +114,8 @@ static bool g_refused; ///< HDR10 was refused for it.
 static DWORD g_thread; ///< The one that renders.
 /// What the game had its swap chain made with: what it copies its frame into has that format.
 static DXGI_FORMAT g_games_format;
+
+static_assert((float)WSMOD_HDR_LEFT_ALONE == WSMOD_PICTURE_LEFT_ALONE, "what cmaa2 takes the monitor to be shown");
 
 /// Reads a pointer from one of the game's objects.
 ///
@@ -325,7 +329,9 @@ static bool set_space(const bool hdr, const WSModHdrLook* look) {
 
 /// Looks at the monitor now and then, and when the player comes back to the game, who may have changed the system's
 /// settings meanwhile.
-static void look_at_display() {
+///
+/// @param ask_white  How bright the system's white is matters.
+static void look_at_display(const bool ask_white) {
     const uint64_t now_ms = GetTickCount64();
     const bool in_front = wsmod_hdr_display_in_front(g_shown.window);
     const bool came_back = in_front && !g_in_front;
@@ -334,7 +340,11 @@ static void look_at_display() {
         return;
     }
     g_looked_ms = now_ms;
-    const WSModHdrDisplay display = wsmod_hdr_display_of(g_shown.window);
+    WSModHdrDisplay display = wsmod_hdr_display_of(g_shown.window);
+    if (ask_white && display.hdr) {
+        const bool another = came_back || !g_display.hdr || display.monitor != g_display.monitor || !g_settled;
+        display.white_nits = another ? wsmod_hdr_display_white(display.monitor) : g_display.white_nits;
+    }
     if (display.hdr != g_display.hdr) {
         g_refused = false;
     }
@@ -346,19 +356,22 @@ static void look_at_display() {
 /// @param options  The settings.
 /// @param off      Without HDR.
 static void settle(const WSModLightingOptions* options, const bool off) {
-    look_at_display();
+    look_at_display(options->hdr_paper_white_nits == 0);
     WSModHdrLook look = {};
     if (!off && !g_refused) {
         look = wsmod_hdr_look(&g_display, options);
     }
-    const bool hdr = look.white_nits > 0.0f;
+    bool hdr = look.white_nits > 0.0f;
     if (g_settled && memcmp(&look, &g_look, sizeof look) == 0) {
         return;
     }
     if (!set_space(hdr, &look) && hdr) {
-        g_refused = true; // from the next frame on without
+        g_refused = true;
         wsmod_log("lighting: no HDR: the monitor is said to be in HDR, but the swap chain cannot show HDR10");
-        return;
+        const WSModHdrLook without = {};
+        look = without;
+        hdr = false;
+        (void)set_space(false, &look); // the one it had may be HDR10's
     }
     if (!wsmod_d3d11_constants_write(g_context, g_objects.look, &look, sizeof look)) {
         return;
@@ -367,7 +380,8 @@ static void settle(const WSModLightingOptions* options, const bool off) {
     g_look = look;
     g_settled = true;
     if (!hdr) {
-        wsmod_log("lighting: frames are shown without HDR (%s)", off ? "switched off" : "the monitor is not in HDR, or it cannot be shown");
+        wsmod_log("lighting: frames are shown without HDR (%s)",
+                  off ? "switched off" : "the monitor is not in HDR, or it cannot be shown");
         return;
     }
     wsmod_log("lighting: frames are shown in HDR10: white %.0f nits (%s), up to %.0f nits (the monitor says %.0f), "
@@ -484,8 +498,8 @@ void wsmod_hdr_output_show(IDXGISwapChain* swap_chain, const WSModLightingOption
 }
 
 /// As the last frame was.
-bool wsmod_hdr_output_on() {
-    return g_shown.swap_chain && g_hdr;
+float wsmod_hdr_output_brightest() {
+    return g_shown.swap_chain && g_hdr ? g_look.room + 1.0f : 1.0f;
 }
 
 /// Makes the objects; without one of them nothing is taken over.

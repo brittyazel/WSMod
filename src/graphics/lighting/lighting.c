@@ -88,9 +88,9 @@ static void frame_lit(ID3D11DeviceContext* context) {
         set_lights();
     }
     wsmod_world_skies_frame_end();
-    const bool hdr = wsmod_hdr_output_on();
-    wsmod_picture_range_set(hdr && !g_off_switch.on);
-    wsmod_game_passes_set(context, &g_in_use, wsmod_game_lights_day(), hdr);
+    const float brightest = wsmod_hdr_output_brightest();
+    wsmod_picture_range_set(g_off_switch.on ? 1.0f : brightest);
+    wsmod_game_passes_set(context, &g_in_use, wsmod_game_lights_day(), brightest > 1.0f);
 }
 
 /// When the game makes a pixel shader.

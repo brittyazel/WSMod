@@ -56,13 +56,14 @@ the world's depth are noted once the world is lit and its haze laid (`game/rende
 same place on the screen is compared too, and the one that is more alike is taken.
 
 **Past white.** With `lighting` the game's picture is 16-bit float, and in HDR it goes past white, which the copy's 8 bits
-do not. There it is folded into 0 to 1 for the copy, about as a monitor shows it, and unfolded in the draw. Before that the
+do not. There it is folded into 0 to 1 for the copy, about as the player's
+monitor shows it (`fold`, from HDR's peak and paper white), and unfolded in the draw. Before that the
 part past white was added to the result as it was, and the sun's edge was as jagged as without any smoothing. What lies
 between the copy's 256 steps is added again in any case, so a pixel without an edge is exactly as the game drew it.
 
 Folded, two steps are far apart once they are unfolded, the farther the brighter: the sun had patches that moved over it. So
-what is brighter than 2.5 times white is taken as that (some 1500 nits, and no longer told apart by a monitor anyway; thin
-clouds before the sun do not show as patches then either), what lies between the steps goes into the mix with the last frame
+what is so bright that the monitor shows no difference any more is taken as one brightness (thin clouds before the sun do
+not show as patches then either), what lies between the steps goes into the mix with the last frame
 and not onto it, and the last frame is kept in 16 bits a color, which takes about 40 MB more at 3440x1440.
 
 **No ghosts.** What is taken from the last frame is held to the colors of the 3 by 3 pixels around, so that what is not
@@ -116,11 +117,12 @@ It has no settings.
 | `fxaa_shaders` | which of the game's shaders are FXAA |
 | `picture_size` | which pictures are the screen's |
 | `cmaa2_passes`, `cmaa2.hlsl` | CMAA2's shaders and buffers, and showing the result |
+| `fold`, `fold.hlsl` | a picture that goes past white, folded into 8 bits for the monitor |
 | `last_frame`, `last_frame.hlsl` | mixing in the last frame |
 | `view_motion` | where a pixel was in the last frame |
 
 ## Tests
 
-`fxaa_shaders`, `picture_size`, and `view_motion` have host tests. `tests/wine/cmaa2_passes` checks what each step reads
+`fxaa_shaders`, `picture_size`, `view_motion`, and `fold` have host tests. `tests/wine/cmaa2_passes` checks what each step reads
 and writes, and that nothing is read and written at once; `tests/wine/last_frame` checks which frame is read and which
 is drawn into. Both stand in for Direct3D: what the shaders make of a picture has no automated test.

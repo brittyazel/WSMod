@@ -102,6 +102,8 @@ host_tests = [
      files(src / 'performance/texture_jobs/light_job.c')],
     ['texture_jobs/options', 'performance/texture_jobs/test_options.c',
      files(src / 'performance/texture_jobs/options.c')],
+    ['cmaa2/fold', 'graphics/cmaa2/test_fold.c',
+     files(src / 'graphics/cmaa2/fold.c')],
     ['cmaa2/fxaa_shaders', 'graphics/cmaa2/test_fxaa_shaders.c',
      files(src / 'graphics/cmaa2/fxaa_shaders.c')],
     ['cmaa2/picture_size', 'graphics/cmaa2/test_picture_size.c',
@@ -603,7 +605,16 @@ test_beam_passes = executable(
 # the test of what cmaa2's steps read and write, on a stand-in Direct3D
 test_cmaa2_passes = executable(
     'test_cmaa2_passes', 'wine/cmaa2_passes/test_cmaa2_passes.c', 'support/check.c', 'support/stand_in_log.c',
-    files(src / 'graphics/cmaa2/cmaa2_passes.c'),
+    files(src / 'graphics/cmaa2/cmaa2_passes.c', src / 'graphics/cmaa2/fold.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
+# the test of how lighting shows frames in HDR, on a stand-in Direct3D and monitor
+test_hdr_output = executable(
+    'test_hdr_output', 'wine/hdr_output/test_hdr_output.c', 'support/check.c', 'support/stand_in_log.c',
+    files(src / 'graphics/lighting/hdr_output.c', src / 'graphics/lighting/hdr_look.c', src / 'platform/com.c',
+          src / 'platform/files.c'),
     include_directories : test_inc,
     build_by_default : false
 )
@@ -757,7 +768,7 @@ if wine.found()
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
                 test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
-                test_distance_render, test_request_limit, test_report_sender],
+                test_distance_render, test_request_limit, test_report_sender, test_hdr_output],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
@@ -765,7 +776,7 @@ if wine.found()
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
                 test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
-                test_distance_render, test_request_limit, test_report_sender],
+                test_distance_render, test_request_limit, test_report_sender, test_hdr_output],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

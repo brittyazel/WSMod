@@ -224,6 +224,7 @@ graphics_sources = files(
     'src/graphics/registry.c',
     'src/graphics/cmaa2/cmaa2.c',
     'src/graphics/cmaa2/cmaa2_passes.c',
+    'src/graphics/cmaa2/fold.c',
     'src/graphics/cmaa2/fxaa_shaders.c',
     'src/graphics/cmaa2/last_frame.c',
     'src/graphics/cmaa2/picture_size.c',

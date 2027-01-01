@@ -46,9 +46,9 @@ void wsmod_hdr_output_device_lost();
 /// @param off         Show it without HDR for now.
 void wsmod_hdr_output_show(IDXGISwapChain* swap_chain, const WSModLightingOptions* options, bool off);
 
-/// Call to know whether frames are shown in HDR now, so that the picture is to keep what is past white.
+/// Call to know how bright frames are shown now, so that the picture is to keep what is past white.
 ///
-/// @return True if so.
-[[nodiscard]] bool wsmod_hdr_output_on();
+/// @return The brightest light the monitor is given, white being 1; 1 without HDR.
+[[nodiscard]] float wsmod_hdr_output_brightest();
 
 #endif

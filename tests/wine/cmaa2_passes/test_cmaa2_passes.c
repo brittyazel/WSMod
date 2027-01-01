@@ -10,10 +10,12 @@
 #include "support/check.h"
 #include "graphics/cmaa2/cmaa2_passes.h"
 #include "graphics/cmaa2/cmaa2_shaders.h"
+#include "graphics/cmaa2/fold.h"
 #include "platform/d3d11/fullscreen.h"
 #include "platform/d3d11/hooks.h"
 #include "platform/d3d11/pass_state.h"
 
+#include <math.h>
 #include <string.h>
 
 /// A stand-in object: its methods first, as Direct3D's.
@@ -159,6 +161,26 @@ static HRESULT STDMETHODCALLTYPE create_buffer([[maybe_unused]] ID3D11Device* de
         ((Thing*)*buffer)->bytes = desc->ByteWidth;
     }
     return result;
+}
+
+static WSModFold g_fold; ///< What was written of how the picture is folded,
+static int g_folds; ///< how often,
+static int g_fold_bound; ///< and how often it was bound.
+
+/// Keeps it.
+static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* context,
+                                     [[maybe_unused]] ID3D11Resource* resource,
+                                     [[maybe_unused]] UINT part, [[maybe_unused]] const D3D11_BOX* box,
+                                     const void* data, [[maybe_unused]] UINT row, [[maybe_unused]] UINT slice) {
+    memcpy(&g_fold, data, sizeof g_fold);
+    g_folds++;
+}
+
+/// In fold.hlsl's slot.
+static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext* context, const UINT first,
+                                            const UINT count, ID3D11Buffer* const* buffers) {
+    CHECK(first == 11 && count == 1 && buffers[0]);
+    g_fold_bound++;
 }
 
 /// A view to write.
@@ -388,9 +410,9 @@ HRESULT wsmod_d3d11_create_texture_2d([[maybe_unused]] ID3D11Device* device, con
 /// or less on them.
 ///
 /// @param height      The picture's height.
-/// @param past_white  Whether it goes past white.
+/// @param brightest   How far past white it goes; 1: not at all.
 /// @return The steps run; "failed" if there was nothing to draw.
-static const char* frame(const UINT height, const bool past_white) {
+static const char* frame(const UINT height, const float brightest) {
     Thing games[4];
     for (size_t i = 0; i < 4; i++) {
         const Thing game = {.methods = &g_thing_methods, .references = 1, .shader = "game"};
@@ -407,7 +429,7 @@ static const char* frame(const UINT height, const bool past_white) {
 
     ID3D11DeviceContext* context = (ID3D11DeviceContext*)&g_context;
     const bool worked_out = wsmod_cmaa2_passes_work_out(context, (ID3D11ShaderResourceView*)picture, WIDTH, height,
-                                                        past_white);
+                                                        brightest);
     CHECK(g_compute_shader == &games[2] && g_compute_texture == &games[3]);
     for (UINT i = 0; i < UAV_COUNT; i++) {
         CHECK(g_uavs[i] == (i == 2 ? &games[3] : nullptr));
@@ -415,7 +437,7 @@ static const char* frame(const UINT height, const bool past_white) {
     if (worked_out) {
         const Thing* shader = (Thing*)wsmod_cmaa2_passes_bind(context, wsmod_cmaa2_passes_result(), false);
         const Thing* result = g_pixel_textures[RESULT_SLOT];
-        CHECK(strcmp(shader->shader, past_white ? "give wide" : "give") == 0 && g_pixel_textures[0] == picture);
+        CHECK(strcmp(shader->shader, brightest > 1.0f ? "give wide" : "give") == 0 && g_pixel_textures[0] == picture);
         CHECK(result != &games[1] && result->format == DXGI_FORMAT_R8G8B8A8_UNORM);
         wsmod_cmaa2_passes_unbind(context);
     }
@@ -438,6 +460,8 @@ int main() {
     g_device_methods.CreateRenderTargetView = create_rtv;
     g_device_methods.CreateComputeShader = create_compute_shader;
     g_device_methods.CheckFeatureSupport = check_support;
+    g_context_methods.UpdateSubresource = update;
+    g_context_methods.PSSetConstantBuffers = set_constants;
     g_context_methods.PSSetShaderResources = set_pixel_textures;
     g_context_methods.PSGetShaderResources = get_pixel_textures;
     g_context_methods.PSSetShader = set_pixel_shader;
@@ -451,23 +475,27 @@ int main() {
     g_context_methods.Dispatch = dispatch;
     g_context_methods.DispatchIndirect = dispatch_indirect;
 
-    CHECK(strcmp(frame(HEIGHT, false), "failed") == 0); // no device yet
+    CHECK(strcmp(frame(HEIGHT, 1.0f), "failed") == 0); // no device yet
     wsmod_cmaa2_passes_device_made((ID3D11Device*)&g_device, nullptr);
     // 28 pixels to a group: 65 by 33 are 3 by 2 of them
     static const char STEPS[] = "take, edges 3x2, arguments 2x1, candidates, arguments 1x2, apply, ";
-    CHECK(strcmp(frame(HEIGHT, false), STEPS) == 0);
+    CHECK(strcmp(frame(HEIGHT, 1.0f), STEPS) == 0);
     CHECK(g_edges->format == DXGI_FORMAT_R8_UINT);
     const size_t made = g_thing_count;
     const size_t used = alive(0);
-    CHECK(strcmp(frame(HEIGHT, false), STEPS) == 0);
+    CHECK(strcmp(frame(HEIGHT, 1.0f), STEPS) == 0);
     // one that goes past white: by the same steps, with the shaders for that
-    CHECK(strcmp(frame(HEIGHT, true), "take wide, edges 3x2, arguments 2x1, candidates, arguments 1x2, apply, ") == 0);
+    CHECK(g_folds == 0);
+    CHECK(strcmp(frame(HEIGHT, 2.25f), "take wide, edges 3x2, arguments 2x1, candidates, arguments 1x2, apply, ") == 0);
+    CHECK(g_folds == 1 && fabsf(g_fold.slope - wsmod_fold_for(2.25f).slope) < 0.0001f && g_fold_bound == 1);
+    CHECK(strcmp(frame(HEIGHT, 2.25f), "failed") != 0 && g_folds == 1); // written again for another monitor only
+    CHECK(strcmp(frame(HEIGHT, 5.0f), "failed") != 0 && g_folds == 2 && g_fold.slope < 0.5f && g_fold_bound == 3);
     CHECK(g_thing_count == made); // nothing is made anew for the next frame
 
     // another size: all that depends on it is made anew, and as much is alive as before; 32 bits for the edges where
     // shaders cannot read 8
     g_reads_bytes = false;
-    CHECK(strcmp(frame(HEIGHT * 2, false), "take, edges 3x3, arguments 2x1, candidates, arguments 1x2, apply, ") == 0);
+    CHECK(strcmp(frame(HEIGHT * 2, 1.0f), "take, edges 3x3, arguments 2x1, candidates, arguments 1x2, apply, ") == 0);
     CHECK(g_edges->format == DXGI_FORMAT_R32_UINT);
     CHECK(g_thing_count > made && alive(0) == used);
 
@@ -478,12 +506,12 @@ int main() {
     for (size_t i = 1; i <= made_for_a_size; i++) {
         g_fail_at = i;
         const size_t before = g_thing_count;
-        CHECK(strcmp(frame(HEIGHT, false), "failed") == 0);
+        CHECK(strcmp(frame(HEIGHT, 1.0f), "failed") == 0);
         CHECK(alive(0) == used - sized);
         const size_t after = g_thing_count;
-        CHECK(strcmp(frame(HEIGHT, false), "failed") == 0 && g_thing_count == after && after - before == i - 1);
+        CHECK(strcmp(frame(HEIGHT, 1.0f), "failed") == 0 && g_thing_count == after && after - before == i - 1);
         g_fail_at = 0;
-        CHECK(strcmp(frame(HEIGHT * 2, false), "failed") != 0 && alive(0) == used);
+        CHECK(strcmp(frame(HEIGHT * 2, 1.0f), "failed") != 0 && alive(0) == used);
         failures_seen++;
     }
     CHECK(failures_seen > 10);

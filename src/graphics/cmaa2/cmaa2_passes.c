@@ -8,6 +8,7 @@
 #include "cmaa2_passes.h"
 
 #include "cmaa2_shaders.h"
+#include "fold.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/fullscreen.h"
@@ -20,6 +21,7 @@
 /// CMAA2.hlsl's slots: t0 for the picture, u0 to u7 as below; and t10 for the result in the game's draw.
 static constexpr UINT UAV_COUNT = 8;
 static constexpr UINT RESULT_SLOT = 10;
+static constexpr UINT FOLD_SLOT = 11; ///< fold.hlsl's, of constants.
 static constexpr WSModD3D11PassSlots TAKE_SLOTS = {.textures = {0, 1}};
 /// Pixels to a side one group of its first shader works out: 14 by 14 blocks of 2 by 2.
 static constexpr UINT EDGES_GROUP_PIXELS = 28;
@@ -47,6 +49,7 @@ static struct {
     ID3D11PixelShader* take[2]; ///< This and the next two: for a picture up to white, and one that goes past it.
     ID3D11PixelShader* give[2];
     ID3D11PixelShader* give_soft[2];
+    ID3D11Buffer* fold; ///< A WSModFold.
     ID3D11ComputeShader* edges;
     ID3D11ComputeShader* arguments;
     ID3D11ComputeShader* candidates;
@@ -65,7 +68,8 @@ static struct {
     ID3D11Buffer* arguments; ///< Behind uavs[UAV_ARGUMENTS].
 } g_sized;
 
-static bool g_past_white; ///< The picture worked on goes past it.
+static bool g_past_white; ///< The picture worked on goes past it,
+static float g_brightest; ///< and this is what g_objects.fold is for.
 static ID3D11ShaderResourceView* g_was_bound; ///< At RESULT_SLOT, with a reference, during the game's draw.
 
 /// Makes one of the pixel shaders.
@@ -78,6 +82,17 @@ static bool make_pixel_shader(const void* bytecode, const SIZE_T size, ID3D11Pix
     return SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, bytecode, size, shader));
 }
 
+/// Makes the buffer of how the picture is folded.
+///
+/// @return False if it could not be made.
+static bool make_fold() {
+    static_assert(sizeof(WSModFold) == 16);
+    const D3D11_BUFFER_DESC desc = {
+            .ByteWidth = sizeof(WSModFold), .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
+        };
+    return SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &desc, nullptr, &g_objects.fold));
+}
+
 /// Makes the shaders, the first time.
 ///
 /// @return False if one could not be made, now or then (logged once).
@@ -87,6 +102,7 @@ static bool make_objects() {
     }
     g_objects.tried = true;
     g_objects.made = wsmod_d3d11_fullscreen_make(g_device, &g_objects.fullscreen) &&
+        make_fold() &&
         make_pixel_shader(cmaa2_take_ps, sizeof cmaa2_take_ps, &g_objects.take[0]) &&
         make_pixel_shader(cmaa2_take_wide_ps, sizeof cmaa2_take_wide_ps, &g_objects.take[1]) &&
         make_pixel_shader(cmaa2_give_ps, sizeof cmaa2_give_ps, &g_objects.give[0]) &&
@@ -318,13 +334,30 @@ static void run_all(ID3D11DeviceContext* context) {
     }
 }
 
+/// Has the shaders fold the picture for the monitor. It stays bound: no shader of the game's reads that slot.
+///
+/// @param context    The immediate context.
+/// @param brightest  How bright the monitor is; 1: nothing is folded.
+static void bind_fold(ID3D11DeviceContext* context, const float brightest) {
+    if (brightest <= 1.0f) {
+        return;
+    }
+    if (brightest != g_brightest) {
+        const WSModFold fold = wsmod_fold_for(brightest);
+        ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource*)g_objects.fold, 0, nullptr, &fold, 0, 0);
+        g_brightest = brightest;
+    }
+    ID3D11DeviceContext_PSSetConstantBuffers(context, FOLD_SLOT, 1, &g_objects.fold);
+}
+
 /// The picture into the copy, then CMAA2 on that.
 bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* context, ID3D11ShaderResourceView* picture, const UINT width,
-                                 const UINT height, const bool past_white) {
-    g_past_white = past_white;
+                                 const UINT height, const float brightest) {
+    g_past_white = brightest > 1.0f;
     if (!g_device || !make_objects() || !make_sized(width, height)) {
         return false;
     }
+    bind_fold(context, brightest);
     WSModD3D11PassState state;
     wsmod_d3d11_pass_state_save(context, g_context1, &TAKE_SLOTS, &state);
     wsmod_d3d11_fullscreen_bind(context, &g_objects.fullscreen, width, height);

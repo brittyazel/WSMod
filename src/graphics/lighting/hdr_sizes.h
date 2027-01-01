@@ -16,6 +16,7 @@
 #define WSMOD_HDR_DETAIL_TO 1.4
 
 // how much of the way from white to the monitor's brightest light goes as it is; the rest comes ever nearer to that
+// (game/picture_range.h has the same for cmaa2: hdr_output.c checks that)
 #define WSMOD_HDR_LEFT_ALONE 0.45
 
 // how the system makes light of a picture's steps, where it shows a program without HDR

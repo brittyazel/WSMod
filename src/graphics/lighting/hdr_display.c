@@ -67,15 +67,13 @@ static void look_up() {
     g_system.info = (DisplayInfo*)(void*)GetProcAddress(user32, "DisplayConfigGetDeviceInfo");
 }
 
-/// How bright Windows shows the white of programs without HDR on a monitor: the slider in its display settings.
-///
-/// @param monitor  The monitor.
-/// @return It, in nits; 0 if the system does not say (Wine, and Windows before 1709).
-static float white_of(HMONITOR monitor) {
+/// The slider in Windows' display settings. Wine, and Windows before 1709, do not say.
+float wsmod_hdr_display_white(const void* monitor) {
+    look_up();
     MONITORINFOEXW named = {};
     named.cbSize = sizeof named;
     if (!g_system.monitor_info || !g_system.sizes || !g_system.paths || !g_system.info ||
-        !g_system.monitor_info(monitor, (LPMONITORINFO)&named)) {
+        !g_system.monitor_info((HMONITOR)monitor, (LPMONITORINFO)&named)) {
         return 0.0f;
     }
     UINT32 path_count = 0;
@@ -151,6 +149,7 @@ WSModHdrDisplay wsmod_hdr_display_of(HWND window) {
     if (!monitor || !have_factory()) {
         return display;
     }
+    display.monitor = monitor;
     bool found = false;
     IDXGIAdapter1* adapter = nullptr;
     for (UINT i = 0; !found && SUCCEEDED(IDXGIFactory1_EnumAdapters1(g_factory, i, &adapter)); i++) {
@@ -160,9 +159,6 @@ WSModHdrDisplay wsmod_hdr_display_of(HWND window) {
             WSMOD_RELEASE_CLEAR(output);
         }
         WSMOD_RELEASE_CLEAR(adapter);
-    }
-    if (display.hdr) {
-        display.white_nits = white_of(monitor);
     }
     return display;
 }

@@ -21,7 +21,7 @@ Texture2D<float> world_depth : register(t2);
 Texture2D<float4> drawn : register(t3); // the picture as the game drew it
 SamplerState smooth_clamped : register(s0);
 
-#include "fold.h"
+#include "fold.hlsl"
 
 static const int2 AROUND[4] = {int2(0, -1), int2(-1, 0), int2(1, 0), int2(0, 1)};
 static const int2 CORNERS[4] = {int2(-1, -1), int2(1, -1), int2(-1, 1), int2(1, 1)};

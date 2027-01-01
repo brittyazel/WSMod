@@ -16,7 +16,7 @@
 #define CMAA2_UAV_STORE_CONVERT_TO_SRGB 1
 
 #include "../../../libs/cmaa2/CMAA2.hlsl"
-#include "fold.h"
+#include "fold.hlsl"
 
 Texture2D g_result : register(t10); // out of the way of what the game binds for its FXAA
 

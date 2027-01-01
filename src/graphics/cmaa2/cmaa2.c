@@ -44,7 +44,7 @@ static bool g_seen_now; ///< once that is known;
 static bool g_kept_now; ///< and it was mixed, and is kept for the next.
 static WSModSeen g_seen_last; ///< How the last frame did,
 static bool g_kept_last; ///< if that was kept.
-static bool g_past_white; ///< The picture went past white: what is kept of it is another kind then.
+static float g_brightest = 1.0f; ///< How far past white the picture goes: what is kept of one is folded for that.
 static bool g_bound; ///< The draw being made shows CMAA2's result: after_draw puts back what that took.
 
 /// When the game makes a pixel shader: notes on it whether it is FXAA.
@@ -130,7 +130,7 @@ static ID3D11ShaderResourceView* mixed_with_last(ID3D11DeviceContext* context, I
         return nullptr;
     }
     WSModFrameMix mix = {
-            .picture = wsmod_cmaa2_passes_result(), .drawn = drawn, .depth = g_depth, .past_white = g_past_white,
+            .picture = wsmod_cmaa2_passes_result(), .drawn = drawn, .depth = g_depth, .past_white = g_brightest > 1.0f,
             .depth_of = {g_seen.depth[0], g_seen.depth[1]},
             .width = size[0], .height = size[1],
         };
@@ -157,12 +157,12 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
     if (!picture) {
         return nullptr;
     }
-    const bool past_white = wsmod_picture_range_past_white();
-    if (past_white != g_past_white) {
-        g_past_white = past_white;
+    const float brightest = wsmod_picture_range();
+    if (brightest != g_brightest) {
+        g_brightest = brightest;
         g_kept_last = false;
     }
-    const bool worked_out = wsmod_cmaa2_passes_work_out(context, picture, size[0], size[1], past_white);
+    const bool worked_out = wsmod_cmaa2_passes_work_out(context, picture, size[0], size[1], brightest);
     ID3D11ShaderResourceView* mixed = worked_out ? mixed_with_last(context, picture, size) : nullptr;
     WSMOD_RELEASE(picture);
     if (!worked_out) {
