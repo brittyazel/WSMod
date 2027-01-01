@@ -40,6 +40,9 @@ sunlit ground, and has 0.71 this way. With the game's own sun it is 0.74.
 nights stay as they are and shadows in bright moonlight are dark. Moonlight keeps a tenth of its strong blue. It is told
 by being blue, not by being dim: many zones have a dim golden or orange sun all day, and it keeps its color.
 
+**A place that is always dark has no night.** A sky that looks the same at every hour was made for its mood: nothing in it
+is dimmed or grayed, however dark it is. Judged by its light alone it was taken for a night until 2026-12-31.
+
 **How much of a day it is** comes from the clock (`game/day_clock`) in a sky that has a day and a night, and from the
 light itself in one that always looks the same. While one sky turns into another, `world_skies` adds them up by how much
 there is of each.

@@ -32,7 +32,8 @@ static struct {
     const uint8_t* skies; ///< What works them out: another's are another world's.
     bool ended; ///< The frame has ended: the next sky is of another.
     float told; ///< How much of the outdoors' sky are those that have a day,
-    float day; ///< and that times how much of a day it is in them.
+    float day; ///< and that times how much of a day it is in them, ...
+    float night; ///< ... or of a night.
     float untold; ///< How much are the others.
     float glow_from; ///< From what light on things glow outdoors.
     float painted; ///< How much of what is seen of the sky are those with a painting.
@@ -77,6 +78,7 @@ static void add_outdoors(const uint8_t* sky, const float share) {
     }
     g_frame.told += share;
     g_frame.day += share * g_hour_day;
+    g_frame.night += share * (1.0f - g_hour_day);
 }
 
 /// Raises the light from which things glow in a room. Its sky may come before the outdoors', so it goes by the last
@@ -168,6 +170,12 @@ void wsmod_world_skies_frame_end() {
 float wsmod_world_skies_day(const float by_the_light) {
     const float share = g_frame.told + g_frame.untold;
     return share > 0.0f ? (g_frame.day + g_frame.untold * by_the_light) / share : by_the_light;
+}
+
+/// The same mean, where a sky of one mood has none.
+float wsmod_world_skies_night() {
+    const float share = g_frame.told + g_frame.untold;
+    return share > 0.0f ? g_frame.night / share : 0.0f;
 }
 
 /// At most all of it, however the shares were rounded.

@@ -170,7 +170,8 @@ static void write_sun_detour(void* helper, const float* block) {
         g_daylight = wsmod_world_skies_day(wsmod_daylight(block));
         g_daylight_world = wsmod_world_scene();
         WSModGamesSun games;
-        wsmod_balance_sun(changed, &g_balance, g_daylight, games_sun(&games) ? &games : nullptr);
+        wsmod_balance_sun(changed, &g_balance, g_daylight, wsmod_world_skies_night(),
+                          games_sun(&games) ? &games : nullptr);
         read_up(g_daylight_world);
         g_ground = wsmod_ground_light(changed, g_up);
         wsmod_outdoor_light_say(changed);

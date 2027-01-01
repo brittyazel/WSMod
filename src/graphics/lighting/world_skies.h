@@ -50,6 +50,12 @@ void wsmod_world_skies_frame_end();
 /// @return 0 at night to 1 by day.
 [[nodiscard]] float wsmod_world_skies_day(float by_the_light);
 
+/// Call to learn how much of a night it is outdoors, by the hour. A sky of a single mood has none, however dark it is:
+/// what light a gloomy place has was chosen for it.
+///
+/// @return 0 by day to 1 at night.
+[[nodiscard]] float wsmod_world_skies_night();
+
 /// Call to learn how much of the sky that is seen is a painted picture.
 ///
 /// @return 0 to 1; 0 while the skies are the game's.

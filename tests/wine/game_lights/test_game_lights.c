@@ -482,8 +482,12 @@ int main() {
     g_outdoors[3] = 0.0f;
     memset(g_worlds[0] + 0x4c0, 0, sizeof left);
 
-    fill(g_outdoors, 0.1f, 0.0f); // night, with a blue moon that loses some of its color
+    fill(g_outdoors, 0.1f, 0.0f); // blue light as weak as a night's: in a sky of one mood it stays as it is
     g_outdoors[SUN + 2] = 0.5f;
+    CHECK(lit_as_is(g_outdoors) && wsmod_world_skies_night() == 0.0f);
+    give_day(); // in one with a day and a night it is a moon's, and loses some of its color
+    g_day = 0.0f;
+    (void)sun_red(3);
     CHECK(!lit_as_is(g_outdoors) && g_said_sun == g_written[SUN] && g_said_sun > 0.1f); // it is handed on as it became
     const float floor = 0.4f * 1.75f;
     const float dimmed = (floor + 0.1f * 0.92f) / 2.0f; // the room is, half way to the shade: there is more room for it
@@ -500,7 +504,7 @@ int main() {
     g_outdoors[TO_SUN] = 1.0f;
     g_outdoors[TO_SUN + 1] = 0.0f;
     (void)lit_as_is(g_outdoors);
-    const float sky = g_written[0] * 0.282095f; // dimmed: by this light it is dusk
+    const float sky = g_written[0] * 0.282095f; // dimmed: it is night
     CHECK(sky > 0.2f && sky < 0.5f && fabsf(lamp() - (1.3f - sky * 0.92f)) < 1e-3f);
     fill(g_outdoors, 0.1f, 0.0f);
 

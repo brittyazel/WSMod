@@ -110,15 +110,15 @@ static void toward_gray(float color[3], const float kept) {
 ///
 /// @param block       The block; changed.
 /// @param saturation  How much of its color the moonlight keeps.
-/// @param day         How much of a day it is.
-static void soften_moon(float block[WSMOD_SUN_BLOCK_FLOATS], const float saturation, const float day) {
+/// @param night       How much of a night it is.
+static void soften_moon(float block[WSMOD_SUN_BLOCK_FLOATS], const float saturation, const float night) {
     const float* sun = &block[WSMOD_SUN_BLOCK_SUN];
     const float bluer = sun[2] - fmaxf(sun[0], sun[1]);
     if (!(bluer > 0.0f)) {
         return; // no moonlight
     }
     const float moon = fminf(bluer / (sun[2] * MOON_BLUE), 1.0f);
-    const float kept = 1.0f - (1.0f - saturation) * (1.0f - day) * moon;
+    const float kept = 1.0f - (1.0f - saturation) * night * moon;
     if (kept >= 1.0f) {
         return;
     }
@@ -129,7 +129,7 @@ static void soften_moon(float block[WSMOD_SUN_BLOCK_FLOATS], const float saturat
 /// The source in the sky's light is as strong as makes the linear numbers' share along the way to the sun, half of it.
 /// A sky that is darker toward the sun has none.
 void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float day,
-                       const WSModGamesSun* games) {
+                       const float night, const WSModGamesSun* games) {
     if (block[WSMOD_SUN_BLOCK_SHADOW_LIFT] > WSMOD_SUN_BLOCK_INDOORS) {
         return;
     }
@@ -149,19 +149,19 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
             block[WSMOD_SUN_BLOCK_SUN + color] += lost * for_the_sun;
         }
     }
-    const float by_the_light = DUSK_SKY + (1.0f - DUSK_SKY) * day;
+    const float by_the_hour = 1.0f - (1.0f - DUSK_SKY) * night;
     float all_around = 0.0f; // the sky's light on average
     for (unsigned color = 0; color < 3; color++) {
         all_around += BRIGHTNESS[color] * EVEN * block[WSMOD_SUN_BLOCK_SKY + color * WSMOD_SUN_BLOCK_SKY_STRIDE];
     }
     const float least = all_around > NIGHT_SKY_LEAST ? NIGHT_SKY_LEAST / all_around : 1.0f;
-    const float dark = fmaxf(by_the_light, least);
+    const float dark = fmaxf(by_the_hour, least);
     for (unsigned color = 0; color < 3; color++) {
         for (size_t i = 0; i < WSMOD_SUN_BLOCK_SKY_NUMBERS; i++) {
             block[WSMOD_SUN_BLOCK_SKY + color * WSMOD_SUN_BLOCK_SKY_STRIDE + i] *= dark;
         }
     }
-    soften_moon(block, balance->moon_saturation, day);
+    soften_moon(block, balance->moon_saturation, night);
 }
 
 /// The sky's light through a material's color for it, and the sun's by how high it stands.

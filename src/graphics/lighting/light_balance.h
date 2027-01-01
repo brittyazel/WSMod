@@ -65,18 +65,19 @@ constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 /// @return 0 at night, 1 by day, and in between at dusk and dawn.
 [[nodiscard]] float wsmod_daylight(const float block[WSMOD_SUN_BLOCK_FLOATS]);
 
-/// Call to share a scene's light out anew. The darker it is the less the sun gets, nothing at night: the light is the
-/// moon's then, a strong blue that made leaves a flat one, so it also loses some of its color. Only blue light does:
-/// many zones have a sun as dim as that all day, golden or orange or green, and it keeps its color. Its highlights go
-/// with it. Where shadows are lifted (indoors, where the game's "sun" is a light from straight above that nothing casts
-/// a shadow in) nothing is changed.
+/// Call to share a scene's light out anew. The darker it is the less the sun gets, nothing in the dark. At night the
+/// sky is dimmed, and the light is the moon's, a strong blue that made leaves a flat one, so it loses some of its
+/// color. Only blue light does: some suns are golden or orange or green at that hour too. Its highlights go with it. A
+/// place that is always dark has no night, and is not dimmed. Where shadows are lifted (indoors, where the game's "sun"
+/// is a light from straight above that nothing casts a shadow in) nothing is changed.
 ///
 /// @param block    A copy of the block; changed.
 /// @param balance  How.
 /// @param day      How much of a day it is, 0 to 1.
+/// @param night    How much of a night it is, 0 to 1: with `day` 1 together, or both 0 in a place that is always dark.
 /// @param games    Where the game had the sun; nullptr: where it is.
 void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day,
-                       const WSModGamesSun* games);
+                       float night, const WSModGamesSun* games);
 
 /// Call to learn the light on level ground: with the outdoors' block, or with a room's, on its floor.
 ///
