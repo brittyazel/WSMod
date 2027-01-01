@@ -42,7 +42,9 @@ static void test_monitors() {
     CHECK(none.slope == 1.0f && none.from == 1.0f && none.to == 1.0f); // ends at white: as it is
     // 450 nits with white at 200
     const WSModFold usual = wsmod_fold_for(2.25f);
-    CHECK(fabsf(usual.slope - 0.692f) < 0.001f && fabsf(usual.from - 1.225f) < 0.001f && fabsf(usual.to - 2.204f) < 0.01f);
+    CHECK(fabsf(usual.slope - 0.692f) < 0.001f);
+    CHECK(fabsf(usual.from - 1.225f) < 0.001f);
+    CHECK(fabsf(usual.to - 2.204f) < 0.01f);
 }
 
 /// Runs the test.

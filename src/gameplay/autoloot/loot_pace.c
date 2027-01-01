@@ -21,7 +21,8 @@ bool wsmod_loot_pace(WSModLootPace* pace, const bool is_offered, const uint64_t 
         pace->wait_ms = WSMOD_LOOT_AGAIN_MS;
         return false;
     }
-    if (count != pace->count) { // something new may be among it
+    if (count != pace->count) {
+        // something new may be among it
         pace->count = count;
         pace->asks = 0;
         pace->next_ms = fmin(pace->next_ms, now_ms + WSMOD_LOOT_DELAY_MS);

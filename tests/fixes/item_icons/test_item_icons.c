@@ -88,30 +88,30 @@ static void test_wrong_icon() {
     CHECK(same(wsmod_item_icons_correct(GAS_MASK, u"Icon_ItemArmor_Light_Armor_Shoulders_04"), GAS_MASK_ICON));
     CHECK(same(wsmod_item_icons_correct(GAS_MASK, u"Icon_ItemArmorHead_Medium_Armor_019_Head"), GAS_MASK_ICON));
     CHECK(same(wsmod_item_icons_correct(HOOD, u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_04"),
-               u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_02"));
+        u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_02"));
     CHECK(same(wsmod_item_icons_correct(8453, u"Icon_ItemArmor_Medium_Armor_Helm_01"),
-               u"IconSprites:Icon_ItemArmorHead_Medium_Armor_019_Head")); // the last of four
+        u"IconSprites:Icon_ItemArmorHead_Medium_Armor_019_Head")); // the last of four
 }
 
 /// Other armor and weapons get theirs too: the last of five looks, a weapon, and boots that show pants. Those keep any
 /// icon of boots, and only the pants with stripes get stripes.
 static void test_other_gear() {
     CHECK(same(wsmod_item_icons_correct(6974, u"Icon_ItemArmorShoulders_shoulder_0002"),
-               u"IconSprites:Icon_ItemArmor_Medium_Armor_Shoulders_03"));
+        u"IconSprites:Icon_ItemArmor_Medium_Armor_Shoulders_03"));
     CHECK(same(wsmod_item_icons_correct(4559, u"Icon_ItemArmorChest_shirt_0002"),
-               u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_02"));
+        u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_02"));
     CHECK(same(wsmod_item_icons_correct(3227, u"Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001"),
-               u"IconSprites:Icon_ItemWeapon_Psyblade_02"));
+        u"IconSprites:Icon_ItemWeapon_Psyblade_02"));
     CHECK(same(wsmod_item_icons_correct(3609, u"Icon_ItemWeaponClaw_UI_Item_Claws_001"),
-               u"IconSprites:Icon_ItemWeapon_Claws_04"));
+        u"IconSprites:Icon_ItemWeapon_Claws_04"));
     CHECK(same(wsmod_item_icons_correct(1138, u"Icon_ItemArmor_Medium_Armor_Pants_02"),
-               u"IconSprites:Icon_ItemArmorFeet_UI_Item_Focal_Boot_001"));
+        u"IconSprites:Icon_ItemArmorFeet_UI_Item_Focal_Boot_001"));
     CHECK(same(wsmod_item_icons_correct(3860, u"Icon_ItemArmorHands_UI_Item_Reflex_Glove_001"),
-               u"IconSprites:Icon_ItemArmorLegs_pants_0004"));
+        u"IconSprites:Icon_ItemArmorLegs_pants_0004"));
     CHECK(wsmod_item_icons_correct(1138, u"Icon_ItemArmor_Medium_Armor_Boots_01") == nullptr);
     CHECK(wsmod_item_icons_correct(1138, u"Icon_ItemArmorFeet_boot_0002") == nullptr);
     CHECK(same(wsmod_item_icons_correct(4184, u"Icon_ItemArmorLegs_pants_0002"),
-               u"IconSprites:Icon_ItemArmor_Medium_Armor_Pants_03"));
+        u"IconSprites:Icon_ItemArmor_Medium_Armor_Pants_03"));
     CHECK(wsmod_item_icons_correct(4178, u"Icon_ItemArmorLegs_pants_0002") == nullptr);
 }
 
@@ -123,11 +123,11 @@ static void test_helmet_icon_stays_on_head() {
     CHECK(wsmod_item_icons_correct(GLOVE, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_04") == nullptr);
     CHECK(wsmod_item_icons_correct(GLOVE, u"Icon_ItemArmorHead_goggles_0001") == nullptr);
     CHECK(same(wsmod_item_icons_correct(GLOVE, u"IconSprites:Icon_ItemArmor_Medium_Armor_Gloves_01"),
-               u"IconSprites:Icon_ItemArmorHands_Medium_Armor_019_Hands"));
+        u"IconSprites:Icon_ItemArmorHands_Medium_Armor_019_Hands"));
     CHECK(same(wsmod_item_icons_correct(GAS_MASK, u"Icon_ItemArmor_Medium_Armor_Helm_05"),
-               u"IconSprites:Icon_ItemMisc_Gas_Mask"));
+        u"IconSprites:Icon_ItemMisc_Gas_Mask"));
     CHECK(same(wsmod_item_icons_correct(ROBOT_HEAD, u"ClientSprites:Icon_ItemArmor_Light_Armor_Shoulders_04"),
-               u"IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_04"));
+        u"IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_04"));
 }
 
 /// The colors of a model have one icon, also if it is that of a costume of the same shape, and goggles the one of their
@@ -136,19 +136,19 @@ static void test_colors() {
     static const uint32_t HEAVY_CHESTS[] = {4436, 4442, 4448, 8492};
     for (size_t i = 0; i < sizeof HEAVY_CHESTS / sizeof HEAVY_CHESTS[0]; i++) {
         CHECK(same(wsmod_item_icons_correct(HEAVY_CHESTS[i], u"Icon_ItemArmorChest_shirt_0002"),
-                   u"IconSprites:Icon_ItemArmorChest_Icon_ItemArmor_Outfit_HeavyArmor_Chest"));
+            u"IconSprites:Icon_ItemArmorChest_Icon_ItemArmor_Outfit_HeavyArmor_Chest"));
     }
     CHECK(same(wsmod_item_icons_correct(4023, u"Icon_ItemArmorHead_goggles_0004"),
-               u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"));
+        u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"));
     CHECK(wsmod_item_icons_correct(4023, u"Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head") == nullptr);
     CHECK(same(wsmod_item_icons_correct(GOGGLES, u"Icon_ItemArmorHead_goggles_0004"),
-               u"IconSprites:Icon_ItemArmorHead_goggles_0002"));
+        u"IconSprites:Icon_ItemArmorHead_goggles_0002"));
     CHECK(same(wsmod_item_icons_correct(4242, u"Icon_ItemArmorHead_goggles_0004"),
-               u"IconSprites:Icon_ItemArmorHead_goggles_0003"));
+        u"IconSprites:Icon_ItemArmorHead_goggles_0003"));
     CHECK(same(wsmod_item_icons_correct(3914, u"Icon_ItemArmorHead_goggles_0001"),
-               u"IconSprites:Icon_ItemArmor_Light_Armor_Helm_03"));
+        u"IconSprites:Icon_ItemArmor_Light_Armor_Helm_03"));
     CHECK(same(wsmod_item_icons_correct(8380, u"Icon_ItemArmorHead_goggles_0001"),
-               u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_LightArmor_Head"));
+        u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_LightArmor_Head"));
     CHECK(wsmod_item_icons_correct(4343, u"Icon_ItemArmor_Medium_Armor_Gloves_01") == nullptr);
 }
 
@@ -176,10 +176,10 @@ static void test_close_match() {
     CHECK(same(wsmod_item_icons_close_match(MASKED_HOOD, u"Icon_ItemArmor_Light_Armor_Helm_01"), HOOD_ICON));
     CHECK(wsmod_item_icons_close_match(MASKED_HOOD, u"Icon_ItemArmor_Light_Armor_Helm_04") == nullptr);
     CHECK(same(wsmod_item_icons_close_match(CLOSED_HELMET, u"Icon_ItemArmor_Medium_Armor_Helm_02"),
-               u"IconSprites:Icon_ItemArmor_Light_Armor_Helm_03"));
+        u"IconSprites:Icon_ItemArmor_Light_Armor_Helm_03"));
     CHECK(wsmod_item_icons_close_match(CLOSED_HELMET, u"Icon_ItemArmor_Heavy_Armor_Helm_04") == nullptr);
     CHECK(same(wsmod_item_icons_close_match(FACE_FRAME, u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_05"),
-               u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"));
+        u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"));
     CHECK(wsmod_item_icons_close_match(FACE_FRAME, u"Icon_ItemArmorHead_Costume_Knight_Head") == nullptr);
     CHECK(wsmod_item_icons_close_match(GAS_MASK, u"Icon_ItemArmorHead_goggles_0004") == nullptr);
     CHECK(wsmod_item_icons_close_match(0, u"Icon_ItemArmorHead_goggles_0004") == nullptr);
@@ -192,20 +192,20 @@ static void test_close_match() {
 static void test_close_match_other_gear() {
     enum { BREASTPLATE = 4108, VEST = 678, PLAIN_PANTS = 4437, BOOT = 4127, THREE_BLADES = 3148, BENT_PLATE = 4458 };
     CHECK(same(wsmod_item_icons_close_match(BREASTPLATE, u"Icon_ItemArmorChest_shirt_0002"),
-               u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_04"));
+        u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_04"));
     CHECK(wsmod_item_icons_close_match(BREASTPLATE, u"Icon_ItemArmor_Medium_Armor_Chest_03") == nullptr);
     CHECK(same(wsmod_item_icons_close_match(VEST, u"Icon_ItemArmor_Medium_Armor_Chest_03"),
-               u"IconSprites:Icon_ItemArmor_Medium_Armor_Chest_01"));
+        u"IconSprites:Icon_ItemArmor_Medium_Armor_Chest_01"));
     CHECK(wsmod_item_icons_close_match(VEST, u"Icon_ItemArmorChest_shirt_0002") == nullptr);
     CHECK(same(wsmod_item_icons_close_match(PLAIN_PANTS, u"Icon_ItemArmor_Heavy_Armor_Pants_04"),
-               u"IconSprites:Icon_ItemArmor_Medium_Armor_Pants_04"));
+        u"IconSprites:Icon_ItemArmor_Medium_Armor_Pants_04"));
     CHECK(same(wsmod_item_icons_close_match(BOOT, u"Icon_ItemArmorFeet_boot_0003"),
-               u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_03"));
+        u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_03"));
     CHECK(wsmod_item_icons_close_match(BOOT, u"Icon_ItemArmor_Heavy_Armor_Gloves_01") == nullptr);
     CHECK(same(wsmod_item_icons_close_match(THREE_BLADES, u"Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001"),
-               u"IconSprites:Icon_ItemWeapon_Psyblade_01"));
+        u"IconSprites:Icon_ItemWeapon_Psyblade_01"));
     CHECK(same(wsmod_item_icons_close_match(BENT_PLATE, u"Icon_ItemArmor_Heavy_Armor_Shoulders_02"),
-               u"IconSprites:Icon_ItemArmorShoulders_shoulder_0002"));
+        u"IconSprites:Icon_ItemArmorShoulders_shoulder_0002"));
     CHECK(wsmod_item_icons_close_match(BENT_PLATE, u"Icon_ItemArmorShoulders_shoulder_0001") == nullptr);
 }
 

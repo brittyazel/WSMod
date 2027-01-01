@@ -20,6 +20,7 @@ typedef struct {
     float color[3];
     float alpha; ///< How solid it is.
 } WSModSkyFileKey;
+
 static_assert(sizeof(WSModSkyFileKey) == 0x20);
 
 /// One of its models.
@@ -33,6 +34,7 @@ typedef struct {
     const uint32_t* times; ///< The keys' times, in seconds since midnight.
     const WSModSkyFileKey* keys;
 } WSModSkyFileModel;
+
 static_assert(sizeof(WSModSkyFileModel) == 0x30);
 
 /// The layer the moon has in a sky that goes around (sky_places).

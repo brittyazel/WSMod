@@ -129,7 +129,9 @@ ID3D11ShaderResourceView* wsmod_last_frame_mix(ID3D11DeviceContext* context, con
         };
     memcpy(constants.rows, mix->rows, sizeof constants.rows);
     const size_t next = 1 - g_frames.newest;
-    ID3D11ShaderResourceView* const textures[4] = {mix->picture, g_frames.views[g_frames.newest], mix->depth, mix->drawn};
+    ID3D11ShaderResourceView* const textures[4] = {
+            mix->picture, g_frames.views[g_frames.newest], mix->depth, mix->drawn
+        };
 
     WSModD3D11PassState state;
     wsmod_d3d11_pass_state_save(context, g_context1, &SLOTS, &state);

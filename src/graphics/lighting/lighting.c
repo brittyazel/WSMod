@@ -130,7 +130,8 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
         frame_lit(context);
         return wsmod_game_passes_shader(context, pass, g_off_switch.on);
     case WSMOD_PASS_BLOOM:
-        if (light_is_ours()) { // else: no halos
+        // with the game's own light there are no halos
+        if (light_is_ours()) {
             (void)wsmod_surface_glow_bind(context);
             g_glow_bound = true;
         }

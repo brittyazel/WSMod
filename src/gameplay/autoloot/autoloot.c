@@ -185,7 +185,7 @@ static bool may_take(const World* world) {
     if (!said) {
         said = true;
         wsmod_log("autoloot: the bags have no room for all items around, which are left until there is "
-                  "(logged once)");
+            "(logged once)");
     }
     return false;
 }

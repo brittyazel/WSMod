@@ -20,6 +20,7 @@
 
 /// Where the game's functions are, and its pointer to the world.
 enum { PIECE_RVA = 0x3a64f0, ASKED_RVA = 0x6f8850, FIND_RVA = 0x3967f0 };
+
 enum { LOOK_RVA = 0x5fdfd0, TAKE_RVA = 0x398400, BAGS_RVA = 0x6d6a80, GROUP_RVA = 0x742450 };
 
 /// The types of loot used here: LootItemType.
@@ -94,7 +95,7 @@ static void game_take() {
 /// Stands in for platform/game/image's.
 bool wsmod_game_image_matches(const uint32_t rva, const void* bytes, const size_t size) {
     CHECK(rva == LOOK_RVA || rva == TAKE_RVA || rva == BAGS_RVA || rva == GROUP_RVA ||
-          rva == PIECE_RVA || rva == ASKED_RVA || rva == FIND_RVA);
+        rva == PIECE_RVA || rva == ASKED_RVA || rva == FIND_RVA);
     CHECK(bytes != nullptr && size >= 16);
     return rva != g_unknown_rva;
 }

@@ -13,7 +13,7 @@ static constexpr float NEAR_ENOUGH = 0.002f; ///< This part of the size off is t
 
 /// Takes the smaller of what fits in width and in height.
 float wsmod_zoom_whole(const float window_width, const float window_height, const float map_width,
-        const float map_height) {
+                       const float map_height) {
     if (window_width <= 0.0f || window_height <= 0.0f || map_width <= 0.0f || map_height <= 0.0f) {
         return 1.0f;
     }

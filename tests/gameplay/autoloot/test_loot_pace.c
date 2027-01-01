@@ -62,7 +62,8 @@ static void test_new_beside_old() {
     double now = 0.0;
     (void)asks(&pace, &now, 120000.0, true, 1);
     (void)asks(&pace, &now, WSMOD_LOOT_LONGEST_MS, true, 1);
-    while (!wsmod_loot_pace(&pace, true, 1, now)) { // from right after it asked, with the longest wait ahead
+    while (!wsmod_loot_pace(&pace, true, 1, now)) {
+        // from right after it asked, with the longest wait ahead
         now += FRAME_MS;
     }
     now += FRAME_MS;

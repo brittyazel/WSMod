@@ -184,7 +184,8 @@ static void to_view(const float view[3][3], const float way[3], float out[3]) {
     }
 }
 
-static const float view[3][3] = {{0.8f, 0.0f, -0.6f}, {0.168f, 0.96f, 0.224f}, {0.576f, -0.28f, 0.768f}}; ///< Turned twice.
+/// The view, turned twice.
+static const float view[3][3] = {{0.8f, 0.0f, -0.6f}, {0.168f, 0.96f, 0.224f}, {0.576f, -0.28f, 0.768f}};
 static const float way[3] = {-0.5f, 0.70710678f, -0.5f}; ///< The game's way to the clouds.
 static const float from[3] = {30.0f, -12.0f, 55.0f}; ///< Where their shadows are measured from, in the view's space.
 
@@ -719,7 +720,8 @@ static void said_blocks([[maybe_unused]] const float at[3], [[maybe_unused]] con
 /// @return From 0 to 1.
 static float left_from(const float over_m, const float far_gone_m, const float away_m, const float ends_m) {
     const float camera[3][4] = {{1.0f / 64.0f, 1.0f / 64.0f}, {1.0f, 1.0f, -0.5f, -0.5f}, {away_m, 0.0f, 1.0f}};
-    const float light[15][4] = { // (up is the third axis: the view is straight down)
+    const float light[15][4] = {
+            // (up is the third axis: the view is straight down)
             [11] = {MAP_UV_PER_M, 0.0f, MAP_UV_PER_M * LIGHT_SLANT, 0.5f + MAP_UV_PER_M * LIGHT_SLANT * away_m},
             [12] = {0.0f, MAP_UV_PER_M, 0.0f, 0.5f},
             [13] = {0.0f, 0.0f, -MAP_DEPTH_PER_M, 0.5f - away_m * MAP_DEPTH_PER_M},

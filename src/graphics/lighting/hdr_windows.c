@@ -12,6 +12,7 @@ static constexpr UINT32 MOST_PATHS = 16;
 
 /// DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL's number and answer, which older headers do not have.
 static constexpr int GET_WHITE = 11;
+
 typedef struct {
     DISPLAYCONFIG_DEVICE_INFO_HEADER header;
     ULONG level; ///< 1000 is 80 nits.
@@ -20,6 +21,7 @@ typedef struct {
 /// DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2's number and answer (Windows 11 24H2), the same.
 static constexpr int GET_COLOR_2 = 15;
 static constexpr UINT32 COLOR_MODE_HDR = 2;
+
 typedef struct {
     DISPLAYCONFIG_DEVICE_INFO_HEADER header;
     UINT32 flags;
@@ -27,6 +29,7 @@ typedef struct {
     UINT32 bits_a_color;
     UINT32 mode; ///< 0: ordinary, 1: a wide gamut without HDR.
 } ColorInfo2;
+
 static_assert(sizeof(ColorInfo2) == 36);
 
 /// How often the monitors are asked for anew if they change meanwhile.

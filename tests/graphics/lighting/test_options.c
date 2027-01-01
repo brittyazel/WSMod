@@ -177,10 +177,11 @@ static void test_hdr() {
     CHECK(read_options("lighting", "", read_lighting, &options, err, sizeof err) && !options.hdr &&
         options.hdr_paper_white_nits == 0 && options.hdr_peak_nits == 0 &&
         options.hdr_expand_percent == 160 && options.hdr_expand_from_percent == 60);
-    CHECK(read_options("lighting", "hdr = yes\nhdr_paper_white_nits = 250\nhdr_peak_nits = 800\n", read_lighting, &options, err,
-            sizeof err) && options.hdr && options.hdr_paper_white_nits == 250 && options.hdr_peak_nits == 800);
+    static const char SET[] = "hdr = yes\nhdr_paper_white_nits = 250\nhdr_peak_nits = 800\n";
+    CHECK(read_options("lighting", SET, read_lighting, &options, err, sizeof err));
+    CHECK(options.hdr && options.hdr_paper_white_nits == 250 && options.hdr_peak_nits == 800);
     CHECK(read_options("lighting", "hdr_paper_white_nits = auto\nhdr_peak_nits = Auto\n", read_lighting, &options, err,
-            sizeof err) && options.hdr_paper_white_nits == 0 && options.hdr_peak_nits == 0);
+        sizeof err) && options.hdr_paper_white_nits == 0 && options.hdr_peak_nits == 0);
     CHECK(rejects("lighting", read_lighting, "hdr_paper_white_nits = 79\n", "hdr_paper_white_nits"));
     CHECK(rejects("lighting", read_lighting, "hdr_peak_nits = 10001\n", "hdr_peak_nits"));
     CHECK(wsmod_lighting_constants(&options, false, 1.0f, 2.25f).hdr == 1.0f &&

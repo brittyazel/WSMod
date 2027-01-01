@@ -52,6 +52,7 @@ typedef struct {
     HANDLE file; ///< All that is sent but the last line. It is deleted with its last handle.
     char boundary[64]; ///< What its parts have between them.
 } GameUpload;
+
 static_assert(offsetof(GameUpload, boundary) == 0x18);
 
 /// The game's address, taken apart (its text, then a URL_COMPONENTS).
@@ -59,6 +60,7 @@ typedef struct {
     const wchar_t* text;
     URL_COMPONENTS parts;
 } GameAddress;
+
 static_assert(offsetof(GameAddress, parts.lpszHostName) == 0x20 && offsetof(GameAddress, parts.nPort) == 0x2c &&
     offsetof(GameAddress, parts.lpszUrlPath) == 0x50);
 
@@ -249,8 +251,9 @@ static DWORD WINAPI send_thread(void* parameter) {
     free_job(job);
     atomic_fetch_sub(&g_sending, 1);
     if (status != 0) {
-        wsmod_log("custom_server: the game found an error; its report was sent in the background in %.1f s (answer %lu)",
-                  seconds, status);
+        wsmod_log(
+            "custom_server: the game found an error; its report was sent in the background in %.1f s (answer %lu)",
+            seconds, status);
     }
     else {
         wsmod_log("custom_server: the game found an error; its report could not be sent (tried for %.1f s), it is in "

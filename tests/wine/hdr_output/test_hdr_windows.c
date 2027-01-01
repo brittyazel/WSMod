@@ -14,6 +14,7 @@
 
 /// Two monitors: the second is the one asked about.
 enum { OTHER, MINE, MONITORS };
+
 static const HMONITOR MONITOR = (HMONITOR)0x1234;
 
 static UINT32 g_count = MONITORS; ///< How many monitors there are.

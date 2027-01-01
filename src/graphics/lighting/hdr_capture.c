@@ -79,7 +79,8 @@ void wsmod_hdr_capture_frame(ID3D11Device* device, ID3D11DeviceContext* context,
         uint32_t past[3] = {}; // white, a quarter past it, and twice white
         uint32_t looked = 0;
         float most = 0.0f;
-        for (UINT y = 0; y < desc.Height; y += 2) { // every fourth pixel tells enough
+        for (UINT y = 0; y < desc.Height; y += 2) {
+            // every fourth pixel tells enough
             const uint16_t* row = (const uint16_t*)((const uint8_t*)mapped.pData + (size_t)y * mapped.RowPitch);
             for (UINT x = 0; x < desc.Width; x += 2) {
                 const uint16_t* pixel = row + (size_t)x * 4;

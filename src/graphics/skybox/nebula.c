@@ -67,6 +67,7 @@ typedef struct {
     uint32_t packed[3];
     Mending mending;
 } Known;
+
 static const Known KNOWN[] = {
         {"a nebula's", 512, 256, 10, {2000, 5360, 15344}, SMOOTH},
         {"a nebula's", 512, 256, 10, {2144, 5936, 16896}, SMOOTH_AND_FADE},
@@ -547,9 +548,13 @@ static bool mend(const Known* known, const Picture* picture) {
         wsmod_log("skybox: the sun's picture was %.1f of 255 off a round one", (double)off);
         return done;
     }
-    return wsmod_nebula_smooth(picture->pixels, known->width, known->height, picture->pitch) &&
-        (known->mending != SMOOTH_AND_FADE ||
-            wsmod_nebula_fade(picture->pixels, known->width, known->height, picture->pitch));
+    if (!wsmod_nebula_smooth(picture->pixels, known->width, known->height, picture->pitch)) {
+        return false;
+    }
+    if (known->mending == SMOOTH_AND_FADE) {
+        return wsmod_nebula_fade(picture->pixels, known->width, known->height, picture->pitch);
+    }
+    return true;
 }
 
 /// Half of a side, but at least a pixel.

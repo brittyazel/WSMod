@@ -37,8 +37,10 @@ typedef enum {
 } Opcode;
 
 /// Where an operand is.
-typedef enum { IN_TEMP = 0, IN_INPUT = 1, IN_OUTPUT = 2, IN_LIST = 3,
-    IN_NUMBERS = 4, IN_TEXTURE = 7, IN_BUFFER = 8, IN_TABLE = 9 } Place;
+typedef enum {
+    IN_TEMP = 0, IN_INPUT = 1, IN_OUTPUT = 2, IN_LIST = 3,
+    IN_NUMBERS = 4, IN_TEXTURE = 7, IN_BUFFER = 8, IN_TABLE = 9
+} Place;
 
 /// What is so, as a number.
 static constexpr uint32_t YES = 0xffffffff;
@@ -248,7 +250,8 @@ static void write(Run* run, const Operand* operand, const Four* value, const boo
     else if (operand->place == IN_OUTPUT) {
         to = (Four*)&run->result->out[operand->index[0] % SHADER_RUN_VALUES];
     }
-    else if (operand->place != (Place)13) { // (13: nowhere)
+    else if (operand->place != (Place)13) {
+        // (13: nowhere)
         fail(run, "a target at place", operand->place);
     }
     for (uint32_t i = 0; to && i < 4; i++) {
@@ -338,48 +341,90 @@ static int32_t to_int(const float number) {
 static bool one_by_one(const Opcode op, const Four* a, const Four* b, const Four* c, const int i, Four* out) {
     const uint32_t shift = b->u[i] & 31;
     switch (op) {
-    case OP_ADD: out->f[i] = a->f[i] + b->f[i]; return true;
-    case OP_MUL: out->f[i] = a->f[i] * b->f[i]; return true;
-    case OP_MAD: out->f[i] = a->f[i] * b->f[i] + c->f[i]; return true;
-    case OP_DIV: out->f[i] = a->f[i] / b->f[i]; return true;
-    case OP_MIN: out->f[i] = fminf(a->f[i], b->f[i]); return true;
-    case OP_MAX: out->f[i] = fmaxf(a->f[i], b->f[i]); return true;
-    case OP_FRC: out->f[i] = a->f[i] - floorf(a->f[i]); return true;
-    case OP_EXP: out->f[i] = exp2f(a->f[i]); return true;
-    case OP_LOG: out->f[i] = log2f(a->f[i]); return true;
-    case OP_SQRT: out->f[i] = sqrtf(a->f[i]); return true;
-    case OP_RSQ: out->f[i] = 1.0f / sqrtf(a->f[i]); return true;
-    case OP_ROUND_NE: out->f[i] = round_even(a->f[i]); return true;
-    case OP_ROUND_NI: out->f[i] = floorf(a->f[i]); return true;
-    case OP_ROUND_PI: out->f[i] = ceilf(a->f[i]); return true;
-    case OP_ROUND_Z: out->f[i] = truncf(a->f[i]); return true;
-    case OP_ITOF: out->f[i] = (float)a->i[i]; return true;
-    case OP_UTOF: out->f[i] = (float)a->u[i]; return true;
-    case OP_FTOI: out->i[i] = to_int(a->f[i]); return true;
-    case OP_FTOU: out->i[i] = to_int(fmaxf(a->f[i], 0.0f)); return true;
-    case OP_EQ: out->u[i] = a->f[i] == b->f[i] ? YES : 0; return true;
-    case OP_NE: out->u[i] = a->f[i] != b->f[i] ? YES : 0; return true;
-    case OP_LT: out->u[i] = a->f[i] < b->f[i] ? YES : 0; return true;
-    case OP_GE: out->u[i] = a->f[i] >= b->f[i] ? YES : 0; return true;
-    case OP_IEQ: out->u[i] = a->i[i] == b->i[i] ? YES : 0; return true;
-    case OP_INE: out->u[i] = a->i[i] != b->i[i] ? YES : 0; return true;
-    case OP_ILT: out->u[i] = a->i[i] < b->i[i] ? YES : 0; return true;
-    case OP_IGE: out->u[i] = a->i[i] >= b->i[i] ? YES : 0; return true;
-    case OP_ULT: out->u[i] = a->u[i] < b->u[i] ? YES : 0; return true;
-    case OP_UGE: out->u[i] = a->u[i] >= b->u[i] ? YES : 0; return true;
-    case OP_IADD: out->u[i] = a->u[i] + b->u[i]; return true;
-    case OP_IMAD: out->u[i] = a->u[i] * b->u[i] + c->u[i]; return true;
-    case OP_IMAX: out->i[i] = a->i[i] > b->i[i] ? a->i[i] : b->i[i]; return true;
-    case OP_IMIN: out->i[i] = a->i[i] < b->i[i] ? a->i[i] : b->i[i]; return true;
-    case OP_INEG: out->u[i] = 0u - a->u[i]; return true;
-    case OP_ISHL: out->u[i] = a->u[i] << shift; return true;
-    case OP_ISHR: out->i[i] = a->i[i] >> shift; return true;
-    case OP_USHR: out->u[i] = a->u[i] >> shift; return true;
-    case OP_AND: out->u[i] = a->u[i] & b->u[i]; return true;
-    case OP_OR: out->u[i] = a->u[i] | b->u[i]; return true;
-    case OP_NOT: out->u[i] = ~a->u[i]; return true;
-    case OP_MOV: out->u[i] = a->u[i]; return true;
-    case OP_MOVC: out->u[i] = a->u[i] != 0 ? b->u[i] : c->u[i]; return true;
+    case OP_ADD: out->f[i] = a->f[i] + b->f[i];
+        return true;
+    case OP_MUL: out->f[i] = a->f[i] * b->f[i];
+        return true;
+    case OP_MAD: out->f[i] = a->f[i] * b->f[i] + c->f[i];
+        return true;
+    case OP_DIV: out->f[i] = a->f[i] / b->f[i];
+        return true;
+    case OP_MIN: out->f[i] = fminf(a->f[i], b->f[i]);
+        return true;
+    case OP_MAX: out->f[i] = fmaxf(a->f[i], b->f[i]);
+        return true;
+    case OP_FRC: out->f[i] = a->f[i] - floorf(a->f[i]);
+        return true;
+    case OP_EXP: out->f[i] = exp2f(a->f[i]);
+        return true;
+    case OP_LOG: out->f[i] = log2f(a->f[i]);
+        return true;
+    case OP_SQRT: out->f[i] = sqrtf(a->f[i]);
+        return true;
+    case OP_RSQ: out->f[i] = 1.0f / sqrtf(a->f[i]);
+        return true;
+    case OP_ROUND_NE: out->f[i] = round_even(a->f[i]);
+        return true;
+    case OP_ROUND_NI: out->f[i] = floorf(a->f[i]);
+        return true;
+    case OP_ROUND_PI: out->f[i] = ceilf(a->f[i]);
+        return true;
+    case OP_ROUND_Z: out->f[i] = truncf(a->f[i]);
+        return true;
+    case OP_ITOF: out->f[i] = (float)a->i[i];
+        return true;
+    case OP_UTOF: out->f[i] = (float)a->u[i];
+        return true;
+    case OP_FTOI: out->i[i] = to_int(a->f[i]);
+        return true;
+    case OP_FTOU: out->i[i] = to_int(fmaxf(a->f[i], 0.0f));
+        return true;
+    case OP_EQ: out->u[i] = a->f[i] == b->f[i] ? YES : 0;
+        return true;
+    case OP_NE: out->u[i] = a->f[i] != b->f[i] ? YES : 0;
+        return true;
+    case OP_LT: out->u[i] = a->f[i] < b->f[i] ? YES : 0;
+        return true;
+    case OP_GE: out->u[i] = a->f[i] >= b->f[i] ? YES : 0;
+        return true;
+    case OP_IEQ: out->u[i] = a->i[i] == b->i[i] ? YES : 0;
+        return true;
+    case OP_INE: out->u[i] = a->i[i] != b->i[i] ? YES : 0;
+        return true;
+    case OP_ILT: out->u[i] = a->i[i] < b->i[i] ? YES : 0;
+        return true;
+    case OP_IGE: out->u[i] = a->i[i] >= b->i[i] ? YES : 0;
+        return true;
+    case OP_ULT: out->u[i] = a->u[i] < b->u[i] ? YES : 0;
+        return true;
+    case OP_UGE: out->u[i] = a->u[i] >= b->u[i] ? YES : 0;
+        return true;
+    case OP_IADD: out->u[i] = a->u[i] + b->u[i];
+        return true;
+    case OP_IMAD: out->u[i] = a->u[i] * b->u[i] + c->u[i];
+        return true;
+    case OP_IMAX: out->i[i] = a->i[i] > b->i[i] ? a->i[i] : b->i[i];
+        return true;
+    case OP_IMIN: out->i[i] = a->i[i] < b->i[i] ? a->i[i] : b->i[i];
+        return true;
+    case OP_INEG: out->u[i] = 0u - a->u[i];
+        return true;
+    case OP_ISHL: out->u[i] = a->u[i] << shift;
+        return true;
+    case OP_ISHR: out->i[i] = a->i[i] >> shift;
+        return true;
+    case OP_USHR: out->u[i] = a->u[i] >> shift;
+        return true;
+    case OP_AND: out->u[i] = a->u[i] & b->u[i];
+        return true;
+    case OP_OR: out->u[i] = a->u[i] | b->u[i];
+        return true;
+    case OP_NOT: out->u[i] = ~a->u[i];
+        return true;
+    case OP_MOV: out->u[i] = a->u[i];
+        return true;
+    case OP_MOVC: out->u[i] = a->u[i] != 0 ? b->u[i] : c->u[i];
+        return true;
     default: return false;
     }
 }
@@ -394,16 +439,35 @@ static bool is_whole(const Opcode op) {
 /// How many operands an instruction has after its target.
 static int operands_of(const Opcode op) {
     switch (op) {
-    case OP_MAD: case OP_MOVC: case OP_IMAD: case OP_SAMPLE:
+    case OP_MAD:
+    case OP_MOVC:
+    case OP_IMAD:
+    case OP_SAMPLE:
         return 3;
     case OP_GATHER4:
         return 3;
-    case OP_SAMPLE_L: case OP_SAMPLE_B: case OP_SAMPLE_C_LZ: case OP_BFI:
+    case OP_SAMPLE_L:
+    case OP_SAMPLE_B:
+    case OP_SAMPLE_C_LZ:
+    case OP_BFI:
         return 4;
-    case OP_FRC: case OP_EXP: case OP_LOG: case OP_SQRT: case OP_RSQ: case OP_ROUND_NE: case OP_ROUND_NI:
+    case OP_FRC:
+    case OP_EXP:
+    case OP_LOG:
+    case OP_SQRT:
+    case OP_RSQ:
+    case OP_ROUND_NE:
+    case OP_ROUND_NI:
     case OP_ROUND_PI:
-    case OP_ROUND_Z: case OP_ITOF: case OP_UTOF: case OP_FTOI: case OP_FTOU: case OP_INEG: case OP_NOT:
-    case OP_MOV: case OP_SINCOS:
+    case OP_ROUND_Z:
+    case OP_ITOF:
+    case OP_UTOF:
+    case OP_FTOI:
+    case OP_FTOU:
+    case OP_INEG:
+    case OP_NOT:
+    case OP_MOV:
+    case OP_SINCOS:
         return 1;
     default:
         return 2;
@@ -455,10 +519,13 @@ static void work_out(Run* run, const Opcode op, const uint32_t token, size_t at,
     Four values[4] = {};
     Operand operands[4] = {};
     const int count = operands_of(op);
+    const bool reads_texture = op == OP_LD || op == OP_RESINFO || op == OP_SAMPLE || op == OP_SAMPLE_L ||
+        op == OP_SAMPLE_B || op == OP_SAMPLE_C_LZ || op == OP_GATHER4;
     for (int i = 0; i < count; i++) {
         operands[i] = read_operand(run, &at);
-        const bool names = i > 0 && (op == OP_LD || op == OP_RESINFO || op == OP_SAMPLE || op == OP_SAMPLE_L ||
-            op == OP_SAMPLE_B || op == OP_SAMPLE_C_LZ || op == OP_GATHER4) && i < 3 && operands[i].place >= (Place)6 && operands[i].place <= IN_TEXTURE;
+        const Place place = operands[i].place;
+        const bool may_name = reads_texture && (i == 1 || i == 2);
+        const bool names = may_name && place >= (Place)6 && place <= IN_TEXTURE; // (6: how a texture is read)
         if (!names) {
             values[i] = value_of(run, &operands[i], is_whole(op));
         }
@@ -475,7 +542,8 @@ static void work_out(Run* run, const Opcode op, const uint32_t token, size_t at,
     else if (op == OP_SAMPLE || op == OP_SAMPLE_L || op == OP_SAMPLE_B) {
         made = look_up(run, &operands[1], values[0].f, false);
     }
-    else if (op == OP_SAMPLE_C_LZ) { // lit where nothing is nearer
+    else if (op == OP_SAMPLE_C_LZ) {
+        // lit where nothing is nearer
         const float lit = values[3].f[0] <= look_up(run, &operands[1], values[0].f, false).f[0] ? 1.0f : 0.0f;
         made = (Four){.f = {lit, lit, lit, lit}};
     }
@@ -491,7 +559,8 @@ static void work_out(Run* run, const Opcode op, const uint32_t token, size_t at,
             made.u[i] = whole ? (uint32_t)number : (const Four){.f = {number}}.u[0];
         }
     }
-    else if (op == OP_BFI) { // some bits of the last are those of the third
+    else if (op == OP_BFI) {
+        // some bits of the last are those of the third
         for (int i = 0; i < 4; i++) {
             const uint32_t place = values[1].u[i] & 31;
             const uint32_t bits = ((1u << (values[0].u[i] & 31)) - 1) << place;
@@ -560,7 +629,8 @@ bool shader_run(const void* bytecode, const size_t size, const ShaderRunSetup* s
         int32_t shift[2] = {};
         for (uint32_t more = token; more >> 31 && op != OP_CUSTOM; operands++) {
             more = code[operands];
-            if ((more & 63) == 1) { // how far from the place it looks: four bits each, with a sign
+            if ((more & 63) == 1) {
+                // how far from the place it looks: four bits each, with a sign
                 shift[0] = (int32_t)(more << 19) >> 28;
                 shift[1] = (int32_t)(more << 15) >> 28;
             }

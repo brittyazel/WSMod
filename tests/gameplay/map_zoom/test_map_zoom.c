@@ -36,31 +36,38 @@ typedef struct {
 /// The game's window, by its offsets.
 typedef union {
     uint8_t bytes[0x660];
+
     struct {
         uint8_t skip_flags[0x1c];
         uint8_t flags;
     };
+
     struct {
         uint8_t skip_style[0x298];
         uint8_t style;
     };
+
     struct {
         uint8_t skip_area[0x2cc];
         Rectangle area;
     };
+
     struct {
         uint8_t skip_changed[0x400];
         int32_t is_changed;
     };
+
     struct {
         uint8_t skip_zone[0x480];
         void* zone;
     };
+
     struct {
         uint8_t skip_held[0x4c4];
         int32_t is_held;
         int32_t was_moved;
     };
+
     struct {
         uint8_t skip_scroll[0x4e0];
         float scroll[4];
@@ -78,12 +85,13 @@ typedef struct {
 typedef struct {
     Window* window;
     uint8_t unused[0x08];
+
     struct {
         int32_t boolean;
         int32_t unused_0;
         int32_t type;
         int32_t unused_1;
-    }* top;
+    } * top;
 } Lua;
 
 static_assert(offsetof(Lua, top) == 0x10);
@@ -96,7 +104,7 @@ typedef uint64_t SetLevel(void* lua);
 typedef uint64_t CanZoom(void* lua);
 typedef void SetUpShader(const Window* window);
 typedef void DrawPart(void* renderer, const DrawSetup* setup, const Point* size, const float* part, const float* place,
-        const float* color, uint32_t blend);
+                      const float* color, uint32_t blend);
 
 enum { NOTCH = 120 }; ///< What Windows sends for one notch of the wheel.
 
@@ -256,7 +264,7 @@ static void game_set_up_unseen(const Window* window) {
 
 /// The game's FUN_140286880.
 static void game_draw_part([[maybe_unused]] void* renderer, [[maybe_unused]] const DrawSetup* setup, const Point* size,
-        const float* part, const float* place, const float* color, const uint32_t blend) {
+                           const float* part, const float* place, const float* color, const uint32_t blend) {
     CHECK(size->x == 2048 && place != nullptr && color != nullptr && blend == 1);
     memcpy(g_drawn_part, part, sizeof g_drawn_part);
 }
@@ -546,7 +554,8 @@ static void test_drawing() {
     const Point size = {2048, 2048};
     static const float PART[8] = {1, 2, 0, 0, 5, 6, 0, 0};
     float parts[2][8];
-    for (size_t i = 0; i < 2; i++) { // the map and the land not seen yet lie on each other
+    for (size_t i = 0; i < 2; i++) {
+        // the map and the land not seen yet lie on each other
         const DrawSetup setup = {&g_window, i == 0 ? (void*)game_set_up : (void*)game_set_up_unseen};
         g_draw_part(nullptr, &setup, &size, PART, PART, PART, 1);
         memcpy(parts[i], g_drawn_part, sizeof parts[i]);

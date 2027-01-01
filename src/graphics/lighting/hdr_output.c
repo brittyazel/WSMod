@@ -170,7 +170,8 @@ static void take_over(uint8_t* window, IDXGISwapChain* swap_chain) {
         wsmod_log("lighting: no HDR in exclusive full screen: play in a window or borderless for it");
         return;
     }
-    if (!wsmod_hdr_format_is_ours(desc.BufferDesc.Format)) { // else it was resized as it was: with our format
+    // one that was resized as it was has our format, which is not the game's
+    if (!wsmod_hdr_format_is_ours(desc.BufferDesc.Format)) {
         g_games_format = desc.BufferDesc.Format;
     }
     const UINT width = desc.BufferDesc.Width;
@@ -424,7 +425,7 @@ void wsmod_hdr_output_device_lost() {
 bool wsmod_hdr_output_install() {
     if (!wsmod_game_image_matches(MAKE_BUFFERS_RVA, MAKE_BUFFERS_BYTES, sizeof MAKE_BUFFERS_BYTES) ||
         !wsmod_game_image_matches(COPY_PICTURE_RVA + COPY_PICTURE_BYTES_AT, COPY_PICTURE_BYTES,
-            sizeof COPY_PICTURE_BYTES)) {
+                                  sizeof COPY_PICTURE_BYTES)) {
         wsmod_log("lighting: no HDR: the code that makes the window's buffers is not the build this knows");
         return false;
     }

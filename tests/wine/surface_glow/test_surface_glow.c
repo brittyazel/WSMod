@@ -113,9 +113,9 @@ WSModLightingShader wsmod_lighting_shader([[maybe_unused]] const void* bytecode,
 }
 
 bool wsmod_d3d11_mark_set([[maybe_unused]] ID3D11DeviceChild* object,
-    [[maybe_unused]] const GUID* guid,
-    [[maybe_unused]] const void* value,
-    [[maybe_unused]] UINT size) {
+                          [[maybe_unused]] const GUID* guid,
+                          [[maybe_unused]] const void* value,
+                          [[maybe_unused]] UINT size) {
     return true;
 }
 
@@ -163,7 +163,8 @@ static WSModGlowUse frame(const bool wanted) {
     wsmod_surface_glow_drawn(context);
     wsmod_surface_glow_drawn(context);
     const WSModGlowUse use = wsmod_surface_glow_bind(context);
-    for (int pass = 0; pass < 2; pass++) { // the bloom's first step and the last color pass have the same
+    for (int pass = 0; pass < 2; pass++) {
+        // the bloom's first step and the last color pass have the same
         CHECK(wsmod_surface_glow_bind(context) == use);
         CHECK(use == WSMOD_GLOW_NONE ? !g_bound : g_bound == &g_ours);
         wsmod_surface_glow_unbind(context);

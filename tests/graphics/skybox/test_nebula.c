@@ -260,7 +260,8 @@ static void test_round() {
     float off = 0.0f;
     CHECK(wsmod_sun_round(pixels, SIDE, ROW, &off) && off > 2.0f && off < 12.0f);
     const uint8_t* last = pixels + (SIDE - 1) * ROW;
-    for (size_t x = SIDE - 70; x < SIDE; x++) { // along the line where two quarters meet, and across to it
+    for (size_t x = SIDE - 70; x < SIDE; x++) {
+        // along the line where two quarters meet, and across to it
         CHECK(abs(last[x * 4] - last[(x - 1) * 4]) <= 2);
         CHECK(abs(last[x * 4] - pixels[(SIDE - 9) * ROW + x * 4]) <= 4);
         CHECK(abs(last[x * 4] - pixels[x * ROW + (SIDE - 1) * 4]) <= 2);

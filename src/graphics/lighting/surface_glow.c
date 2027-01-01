@@ -43,8 +43,11 @@ void wsmod_surface_glow_shader_made(const void* bytecode, const SIZE_T size, ID3
 
 /// The first of each frame that is the world's: a portrait's is not.
 void wsmod_surface_glow_drawn(ID3D11DeviceContext* context) {
+    if (g_taken || !g_wanted || g_failed) {
+        return;
+    }
     uint32_t is_sun;
-    if (g_taken || !g_wanted || g_failed || !wsmod_d3d11_mark_drawn(&g_cache, context, &SUN_GUID, &is_sun, sizeof is_sun)) {
+    if (!wsmod_d3d11_mark_drawn(&g_cache, context, &SUN_GUID, &is_sun, sizeof is_sun)) {
         return;
     }
     ID3D11ShaderResourceView* surfaces = nullptr;
@@ -61,9 +64,14 @@ void wsmod_surface_glow_drawn(ID3D11DeviceContext* context) {
             ID3D11DeviceContext_GetDevice(context, &device);
             D3D11_SHADER_RESOURCE_VIEW_DESC view;
             ID3D11ShaderResourceView_GetDesc(surfaces, &view);
-            const bool made = SUCCEEDED(wsmod_d3d11_create_texture_2d(device, &ours, nullptr, &g_copy)) &&
-                SUCCEEDED(ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource*)g_copy, &view, &g_copy_view)) &&
-                SUCCEEDED(ID3D11Device_CreateRenderTargetView(device, (ID3D11Resource*)texture, nullptr, &g_surfaces));
+            HRESULT hr = wsmod_d3d11_create_texture_2d(device, &ours, nullptr, &g_copy);
+            if (SUCCEEDED(hr)) {
+                hr = ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource*)g_copy, &view, &g_copy_view);
+            }
+            if (SUCCEEDED(hr)) {
+                hr = ID3D11Device_CreateRenderTargetView(device, (ID3D11Resource*)texture, nullptr, &g_surfaces);
+            }
+            const bool made = SUCCEEDED(hr);
             WSMOD_RELEASE(device);
             g_failed = !made;
             wsmod_log("lighting: what glows by itself %s (%ux%u)",

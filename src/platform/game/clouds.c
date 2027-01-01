@@ -74,8 +74,9 @@ static void find_sky(ID3D11DeviceContext* context, const uint8_t* light) {
     static bool said;
     if (!said) {
         said = true;
-        wsmod_log("game/clouds: %s", g_sky ? "what is far away has the clouds' shadows too"
-                                           : "the clouds cannot be read: what is far away has none of their shadows");
+        wsmod_log("game/clouds: %s", g_sky
+                                         ? "what is far away has the clouds' shadows too"
+                                         : "the clouds cannot be read: what is far away has none of their shadows");
     }
 }
 

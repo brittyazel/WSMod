@@ -115,12 +115,18 @@ typedef struct {
 
 static const Look LOOKS[] = {
         // heads: frames around the face
-        {HEAD, FRAME, {301, 3975, 3981},
-         u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"}, // Light_016
-        {HEAD, FRAME, {682, 1291, 4261, 6979},
-         u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"}, // Medium_015
-        {HEAD, FRAME, {1182, 4367, 4368},
-         u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"}, // Focal_002
+        {
+            HEAD, FRAME, {301, 3975, 3981},
+            u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"
+        }, // Light_016
+        {
+            HEAD, FRAME, {682, 1291, 4261, 6979},
+            u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"
+        }, // Medium_015
+        {
+            HEAD, FRAME, {1182, 4367, 4368},
+            u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_CuteFun_Head"
+        }, // Focal_002
         // glasses
         {HEAD, EYEWEAR, {4089, 4095, 4101}, u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_04"}, // Light_014
         // hoods with a breathing mask
@@ -136,8 +142,10 @@ static const Look LOOKS[] = {
         {HEAD, HELMET, {3958, 3964}, u"IconSprites:Icon_ItemArmor_Light_Armor_Helm_03"}, // Light_012
         {HEAD, HELMET, {4618, 4624, 4630}, u"IconSprites:Icon_ItemArmor_Light_Armor_Helm_03"}, // Raid_Spellslinger_001
         {HEAD, HELMET, {1754}, u"IconSprites:Icon_ItemArmor_Light_Armor_Helm_03"}, // Imperium_Soldier_000
-        {HEAD, HELMET, {3039, 3040, 3041},
-         u"IconSprites:Icon_ItemArmor_Light_Armor_Helm_03"}, // Dominion_SoldierHelm_000
+        {
+            HEAD, HELMET, {3039, 3040, 3041},
+            u"IconSprites:Icon_ItemArmor_Light_Armor_Helm_03"
+        }, // Dominion_SoldierHelm_000
         {HEAD, HELMET, {2594}, u"IconSprites:Icon_ItemArmor_Light_Armor_Helm_03"}, // Dominion_Dominion_Commander
         // round helmets
         {HEAD, HELMET, {4005, 4011, 4017}, u"IconSprites:Icon_ItemArmor_Medium_Armor_Helm_01"}, // Light_018
@@ -156,8 +164,10 @@ static const Look LOOKS[] = {
         {HEAD, HELMET, {4762, 4768, 4774}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_01"}, // Raid_Engineer_001
         {HEAD, HELMET, {4780, 4786, 4792}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_01"}, // Raid_Engineer_002
         {HEAD, HELMET, {4588, 4594, 4606, 4612}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_01"}, // Raid_Warrior_003
-        {HEAD, HELMET, {3099, 3100, 3101},
-         u"IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_01"}, // Dominion_SoldierHelm_002
+        {
+            HEAD, HELMET, {3099, 3100, 3101},
+            u"IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_01"
+        }, // Dominion_SoldierHelm_002
         // helmets with wings
         {HEAD, HELMET, {4690, 4695, 4702}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_02"}, // Raid_Stalker_001
         {HEAD, HELMET, {4745}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_02"}, // Raid_Medic_002
@@ -167,8 +177,10 @@ static const Look LOOKS[] = {
         // a helmet with a crest
         {HEAD, HELMET, {4372, 4378, 4383}, u"IconSprites:Icon_ItemArmor_Ascendancy_Helm"}, // Heavy_001
         // a cap with flaps
-        {HEAD, HAT, {1203, 1350},
-         u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_MercMedium_Head"}, // Arcane_003
+        {
+            HEAD, HAT, {1203, 1350},
+            u"IconSprites:Icon_ItemArmorHead_Icon_ItemArmor_Outfit_MercMedium_Head"
+        }, // Arcane_003
         // a cap with a peak
         {HEAD, HAT, {7146, 8782}, u"IconSprites:Icon_ItemArmorHead_Costume_Biosuit_Head"}, // Dominion_Dominion_Settler
 
@@ -182,10 +194,14 @@ static const Look LOOKS[] = {
         {SHOULDERS, DOME, {4288, 4294, 4300}, u"IconSprites:Icon_ItemArmor_Light_Armor_Shoulders_01"}, // Medium_018
         {SHOULDERS, DOME, {1748, 4342, 4348}, u"IconSprites:Icon_ItemArmor_Light_Armor_Shoulders_01"}, // Medium_022
         {SHOULDERS, PLATE, {3884, 3885, 9090}, u"IconSprites:Icon_ItemArmorShoulders_shoulder_0002"}, // Light_005
-        {SHOULDERS, PLATE, {328, 3932, 3938, 7027, 7032, 8789},
-         u"IconSprites:Icon_ItemArmorShoulders_shoulder_0002"}, // Light_010
-        {SHOULDERS, PLATE, {444, 522, 1154, 3945, 3951},
-         u"IconSprites:Icon_ItemArmorShoulders_shoulder_0002"}, // Light_011
+        {
+            SHOULDERS, PLATE, {328, 3932, 3938, 7027, 7032, 8789},
+            u"IconSprites:Icon_ItemArmorShoulders_shoulder_0002"
+        }, // Light_010
+        {
+            SHOULDERS, PLATE, {444, 522, 1154, 3945, 3951},
+            u"IconSprites:Icon_ItemArmorShoulders_shoulder_0002"
+        }, // Light_011
         {SHOULDERS, PLATE, {3957, 3963}, u"IconSprites:Icon_ItemArmorShoulders_shoulder_0002"}, // Light_012
         {SHOULDERS, PLATE, {1932, 3971}, u"IconSprites:Icon_ItemArmorShoulders_shoulder_0002"}, // Light_015
         {SHOULDERS, PLATE, {303, 3977, 3983, 8893}, u"IconSprites:Icon_ItemArmorShoulders_shoulder_0002"}, // Light_016
@@ -224,8 +240,10 @@ static const Look LOOKS[] = {
         {CHEST, ARMOR, {1893, 4529, 4535}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_01"}, // Heavy_010
         {CHEST, ARMOR, {4775, 4781, 4787}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_01"}, // Raid_Engineer_002
         {CHEST, ARMOR, {4595}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_01"}, // Raid_Warrior_002
-        {CHEST, ARMOR, {4583, 4589, 4601, 4607},
-         u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_01"}, // Raid_Warrior_003
+        {
+            CHEST, ARMOR, {4583, 4589, 4601, 4607},
+            u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_01"
+        }, // Raid_Warrior_003
         {CHEST, ARMOR, {112, 1888, 4424, 4430}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_03"}, // Heavy_004
         {CHEST, ARMOR, {4108, 4112, 4116}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_04"}, // Medium_023
         {CHEST, ARMOR, {4757, 4763, 4769}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_04"}, // Raid_Engineer_001
@@ -258,8 +276,10 @@ static const Look LOOKS[] = {
         {LEGS, ARMOR, {4269, 4275, 4281}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Pants_04"}, // Medium_017
         {LEGS, ARMOR, {4758, 4764, 4770}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Pants_04"}, // Raid_Engineer_001
         {LEGS, ARMOR, {4686, 4697, 4698}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Pants_04"}, // Raid_Stalker_001
-        {LEGS, ARMOR, {4584, 4590, 4596, 4602, 4608},
-         u"IconSprites:Icon_ItemArmor_Heavy_Armor_Pants_04"}, // Raid_Warrior_002
+        {
+            LEGS, ARMOR, {4584, 4590, 4596, 4602, 4608},
+            u"IconSprites:Icon_ItemArmor_Heavy_Armor_Pants_04"
+        }, // Raid_Warrior_002
 
         // feet
         {FEET, CLOTH, {82, 3814, 3818, 8775}, u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_01"}, // Light_001
@@ -283,8 +303,10 @@ static const Look LOOKS[] = {
         {FEET, CLOTH, {4147, 4152, 4157, 8956}, u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_03"}, // Medium_007
         {FEET, CLOTH, {4162, 4167, 4171}, u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_03"}, // Medium_008
         {FEET, CLOTH, {526, 4175, 4181}, u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_03"}, // Medium_009
-        {FEET, CLOTH, {448, 503, 1138, 1280, 4188, 4194},
-         u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_03"}, // Medium_010
+        {
+            FEET, CLOTH, {448, 503, 1138, 1280, 4188, 4194},
+            u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_03"
+        }, // Medium_010
         {FEET, CLOTH, {665, 1317, 4202, 4208}, u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_03"}, // Medium_011
         {FEET, CLOTH, {4214, 4220, 4226}, u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_03"}, // Medium_012
         {FEET, CLOTH, {4232, 4238, 4244}, u"IconSprites:Icon_ItemArmor_Light_Armor_Boots_03"}, // Medium_013
@@ -295,8 +317,10 @@ static const Look LOOKS[] = {
         {FEET, ARMOR, {4759, 4765, 4771}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Boots_01"}, // Raid_Engineer_001
         {FEET, ARMOR, {4777, 4783, 4789}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Boots_01"}, // Raid_Engineer_002
         {FEET, ARMOR, {606, 7173, 7179}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Boots_01"}, // Raid_Warrior_001
-        {FEET, ARMOR, {4585, 4591, 4597, 4603, 4609},
-         u"IconSprites:Icon_ItemArmor_Heavy_Armor_Boots_01"}, // Raid_Warrior_002
+        {
+            FEET, ARMOR, {4585, 4591, 4597, 4603, 4609},
+            u"IconSprites:Icon_ItemArmor_Heavy_Armor_Boots_01"
+        }, // Raid_Warrior_002
         {FEET, ARMOR, {4460, 4463, 4469}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Boots_02"}, // Heavy_006
         {FEET, ARMOR, {4475, 4481, 4488}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Boots_02"}, // Heavy_007
         {FEET, ARMOR, {4494, 4500, 4506}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Boots_02"}, // Heavy_008
@@ -315,8 +339,10 @@ static const Look LOOKS[] = {
         {HANDS, ARMOR, {4476, 4482, 4489}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Gloves_01"}, // Heavy_007
         {HANDS, ARMOR, {1896, 4532, 4538}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Gloves_01"}, // Heavy_010
         {HANDS, ARMOR, {4778, 4784, 4790}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Gloves_01"}, // Raid_Engineer_002
-        {HANDS, ARMOR, {4586, 4592, 4598, 4604, 4610},
-         u"IconSprites:Icon_ItemArmor_Heavy_Armor_Gloves_01"}, // Raid_Warrior_002
+        {
+            HANDS, ARMOR, {4586, 4592, 4598, 4604, 4610},
+            u"IconSprites:Icon_ItemArmor_Heavy_Armor_Gloves_01"
+        }, // Raid_Warrior_002
         {HANDS, ARMOR, {113, 1891, 4427, 4433}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Gloves_02"}, // Heavy_004
         {HANDS, ARMOR, {4457, 4464, 4470}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Gloves_02"}, // Heavy_006
         {HANDS, ARMOR, {4495, 4501, 4507}, u"IconSprites:Icon_ItemArmor_Heavy_Armor_Gloves_02"}, // Heavy_008
@@ -336,8 +362,10 @@ static const Look LOOKS[] = {
         {WEAPON, FOUR_BLADES, {1353, 3121, 3122}, u"IconSprites:Icon_ItemWeapon_Psyblade_05"}, // Psyblade_Generic_002
         {WEAPON, FOUR_BLADES, {1357, 3225, 3226}, u"IconSprites:Icon_ItemWeapon_Psyblade_05"}, // Psyblade_Generic_006
         {WEAPON, FOUR_BLADES, {3579, 3583, 3587}, u"IconSprites:Icon_ItemWeapon_Psyblade_05"}, // Psyblade_Generic_023
-        {WEAPON, FOUR_BLADES, {1352, 3589, 3593, 7152},
-         u"IconSprites:Icon_ItemWeapon_Psyblade_05"}, // Psyblade_Raid_001
+        {
+            WEAPON, FOUR_BLADES, {1352, 3589, 3593, 7152},
+            u"IconSprites:Icon_ItemWeapon_Psyblade_05"
+        }, // Psyblade_Raid_001
         {WEAPON, STAR, {1355, 3151, 3152}, u"IconSprites:Icon_ItemWeapon_Psyblade_03"}, // Psyblade_Generic_004
         {WEAPON, STAR, {1356, 3202, 3203}, u"IconSprites:Icon_ItemWeapon_Psyblade_03"}, // Psyblade_Generic_005
         {WEAPON, STAR, {3114, 3116, 3117}, u"IconSprites:Icon_ItemWeapon_Psyblade_03"}, // Psyblade_Generic_010

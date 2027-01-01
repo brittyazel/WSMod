@@ -63,6 +63,7 @@ typedef struct {
     const uint8_t* file; ///< Whose it is; nullptr: nobody's.
     WSModSkyFileModel models[MOST_LISTED];
 } List;
+
 static List g_lists[MOST_SKIES];
 static SRWLOCK g_lock = SRWLOCK_INIT; ///< Over g_lists: which thread gives a sky back is not known.
 

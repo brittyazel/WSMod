@@ -21,7 +21,7 @@
 
 // tests/graphics/shaders has the far view's constants by these rows
 static_assert(offsetof(WSModFarConstants, glow) == 27 * 16 && offsetof(WSModFarConstants, clouds) == 28 * 16 &&
-              offsetof(WSModFarConstants, clouds_plane) == 30 * 16 && sizeof(WSModFarConstants) == 31 * 16);
+    offsetof(WSModFarConstants, clouds_plane) == 30 * 16 && sizeof(WSModFarConstants) == 31 * 16);
 
 /// A stand-in object: its methods first, as Direct3D's. A view is its texture.
 typedef struct {
@@ -56,7 +56,8 @@ static void STDMETHODCALLTYPE describe(ID3D11Texture2D* texture, D3D11_TEXTURE2D
 }
 
 static HRESULT STDMETHODCALLTYPE make_view([[maybe_unused]] ID3D11Device* device, ID3D11Resource* resource,
-                                           const D3D11_SHADER_RESOURCE_VIEW_DESC* desc, ID3D11ShaderResourceView** view) {
+                                           const D3D11_SHADER_RESOURCE_VIEW_DESC* desc,
+                                           ID3D11ShaderResourceView** view) {
     CHECK(desc->ViewDimension == D3D11_SRV_DIMENSION_TEXTURECUBE && desc->Format == DXGI_FORMAT_B8G8R8A8_UNORM);
     ((Thing*)resource)->references++;
     g_made++;
