@@ -25,10 +25,15 @@ cbuffer LightingCamera : register(b0) { // the lighting's cb0, as the game bound
     float4 pixel_to_uv;
     float4 uv_to_view;
     float4 depth_to_distance;
+    float4 materials[7]; // (not used here)
+    float4 to_world[3]; // the way from view space to the sky's cube picture
+    float4 clouds_plane; // how far along the clouds' way a place is from them, in view space
+    float4 to_clouds; // that way: one for all zones
 };
 
 cbuffer Light : register(b1) { // the lighting's cb1, as the game bound it
     // [7].xyz: toward the light on things, in view space; [8].rgb: its color, .w: how much its shadows are lifted;
+    // [10].xyz: where the clouds' shadows are measured from, in view space, .w: how dark they are at most;
     // [11] to [13]: from view space to the shadow map's uv and depth
     float4 light[15];
 };
@@ -45,6 +50,8 @@ cbuffer Beams : register(b2) { // laid out as beam_passes.c's Constants
 };
 
 Texture2D<float> scene_depth : register(t3); // the game's hardware depth
+TextureCube<float4> sky_around : register(t7); // the game's: its last channel is how much cloud there is
+SamplerState sky_sampler : register(s7);
 Texture2D<float> shadow_map : register(t9);
 SamplerComparisonState in_the_sun : register(s9); // the game's: passes for what the sun reaches
 Texture2D<float4> before : register(t10); // what the pass before this one made
@@ -101,6 +108,17 @@ float3 straight_up() {
 float3 to_the_sun() {
     const float3 along = normalize(cross(light[11].xyz, light[12].xyz));
     return dot(along, straight_up()) < 0 ? -along : along;
+}
+
+/// How much of the sun's light the clouds let through to a place, as LightSunSkyPS works it out for what it lights.
+///
+/// @param place  The place, in view space.
+/// @return 0 to 1.
+float under_clouds(const float3 place) {
+    const float3 from = place - light[10].xyz;
+    const float3 there = from + to_clouds.xyz * dot(clouds_plane, float4(from, 1));
+    const float3 way = float3(dot(there, to_world[0].xyz), dot(there, to_world[1].xyz), dot(there, to_world[2].xyz));
+    return 1 - sky_around.SampleLevel(sky_sampler, way, 0).a * light[10].w;
 }
 
 /// How much of the beams shows in a direction.
@@ -362,8 +380,10 @@ float4 color_ps(const float4 position : SV_Position) : SV_Target {
     // more squarely then. Air has no such slope: a high moon's beams were only half as bright)
     const float luminance = dot(sun, float3(WSMOD_EYE_RED, WSMOD_EYE_GREEN, WSMOD_EYE_BLUE)) / max(light_kept, 0.01);
     const float3 color = lerp(sun / brightest, 1, WHITENESS) * pow(saturate(luminance / SUN_FULL), WEAKER);
+    // (clouds are far larger than the way the air is looked along: the middle of that stands for all of it)
+    const float sunny = under_clouds(view / distance_m * end_m * 0.5);
     // (where shadows are lifted, as indoors, the light is not the sun's)
-    return float4(color * amount * seen * strength * SCALE * (1 - saturate(light[8].w)), 1);
+    return float4(color * amount * seen * sunny * strength * SCALE * (1 - saturate(light[8].w)), 1);
 }
 
 /// The beams, for the picture they are added to.

@@ -69,6 +69,11 @@ weaker, for the ground's sake; air has no slope, so the beams go by the light as
   shadows show in the air (`game/scene_view`), so what casts a beam's edge stays in the map. That goes only for what
   shades air higher than 8 m above the feet, within 140 m, and in view.
 
+**Under clouds** beams are weaker by as much as the ground is: up to 60% (`under_clouds` in `godrays.hlsl`). The game's
+lighting reads how much cloud is over a place from the sky's cube picture, which is bound at its draw with all that is
+needed to look it up. It is asked once a pixel, for the middle of the air that is looked at: clouds are far larger than
+that.
+
 ## What it does not do
 
 What flies more than 15 m above the player leaves no streak of shade: `shadows` leaves it out of the map while beams
