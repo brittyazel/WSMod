@@ -19,8 +19,7 @@
 #include <stdint.h>
 #include <string.h>
 
-typedef uint64_t LightScene(const uint8_t* scene, uint32_t pass, void* passed_on, void* passed_on_2);
-typedef void WriteSun(void* helper, const float* block);
+typedef void TurnLight(float* block, const float* view, void* turned);
 typedef void DrawLamp(void* helper, const uint8_t* block, void* const* masks, uint64_t mask_count, uint32_t mark_front,
                       uint32_t mark_back, void* predicate);
 typedef void DrawAreaLamp(const uint8_t* entry, uint32_t mark_front, void* unused, void* predicate);
@@ -31,25 +30,26 @@ static constexpr size_t TO_SUN = 0x2c;
 static constexpr size_t LIFT = 0xad;
 static constexpr size_t LAMP_STRENGTH = 0x4c;
 
-static LightScene* g_light_scene; ///< The hooks, as installed.
-static WriteSun* g_write_sun;
+static TurnLight* g_turn_light; ///< The hooks, as installed.
 static DrawLamp* g_draw_lamp;
 typedef void DrawSkyHaze(void* helper, const float* block);
 typedef void SetSky(uint8_t* sky, uint32_t time);
 static DrawSkyHaze* g_draw_sky_haze;
 static SetSky* g_set_sky;
 static DrawAreaLamp* g_draw_area_lamp;
-static float g_outdoors[WSMOD_SUN_BLOCK_FLOATS]; ///< The world's lights, by address.
+static float g_outdoors[WSMOD_SUN_BLOCK_FLOATS]; ///< The world's lights, as its skies give them.
 static float g_room[WSMOD_SUN_BLOCK_FLOATS];
 static float g_window[WSMOD_SUN_BLOCK_FLOATS]; ///< A character's in the interface.
 static alignas(8) uint8_t g_lamp[WSMOD_LAMP_BLOCK_BYTES];
 static alignas(8) uint8_t g_worlds[2][0xb00]; ///< Two scenes: by address, and for their fades.
 static const uint8_t* g_world = g_worlds[0];
-static float g_written[WSMOD_SUN_BLOCK_FLOATS]; ///< What the game's function was given last.
-static float g_said_sun; ///< The sun in the outdoors' light as it was handed on; 0: none was.
+/// Where the game has the outdoors' in a frame, and a room's with what is before it: everything is lit with these.
+static alignas(16) float g_scene_light[WSMOD_SUN_BLOCK_FLOATS];
+static alignas(16) uint8_t g_room_light[0x40 + sizeof g_scene_light];
+static float g_written[WSMOD_SUN_BLOCK_FLOATS]; ///< What the last was after that.
 static float g_strength; ///< Of the last lamp drawn.
-static const float* g_lit; ///< What real_light_scene lights with.
-static const void* const* g_lamp_entry; ///< A lamp it draws before that; nullptr: none.
+static bool g_outdoors_first; ///< There is an outdoors, and its light is made ready before the rooms'.
+static bool g_turned; ///< The game's own was called, with all it was given.
 
 /// It is the build the hooks know.
 bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unused]] const char* pattern) {
@@ -59,11 +59,6 @@ bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unu
 /// The world's scene now.
 const uint8_t* wsmod_world_scene() {
     return g_world;
-}
-
-/// Keeps what lighting hands on for distance_render.
-void wsmod_outdoor_light_say(const float* block) {
-    g_said_sun = block ? block[SUN] : 0.0f;
 }
 
 static bool g_moved; ///< The sun was moved: the game had it to the world's east, twice as strong.
@@ -78,12 +73,12 @@ bool wsmod_sky_light_games(float to_light[3], float* strength) {
 
 /// By address.
 bool wsmod_outdoor_light_is(const void* light) {
-    return light == g_outdoors;
+    return light == g_scene_light;
 }
 
-/// The game's: keeps the block.
-static void real_write_sun([[maybe_unused]] void* helper, const float* block) {
-    memcpy(g_written, block, sizeof g_written);
+/// The game's: the camera looks as the world lies, so there is nothing to turn. Every argument must have come through.
+static void real_turn_light([[maybe_unused]] float* block, const float* view, void* turned) {
+    g_turned = view == g_room && turned == g_window;
 }
 
 /// The game's: keeps the strength.
@@ -97,17 +92,6 @@ static void real_draw_lamp([[maybe_unused]] void* helper, const uint8_t* block, 
 static void real_draw_area_lamp([[maybe_unused]] const uint8_t* entry, [[maybe_unused]] uint32_t mark_front,
                                 [[maybe_unused]] void* unused, [[maybe_unused]] void* predicate) {
     g_draw_lamp(nullptr, g_lamp, nullptr, 0, 0, 0, nullptr);
-}
-
-/// The game's: lights with g_lit. Every argument must have come through.
-static uint64_t real_light_scene([[maybe_unused]] const uint8_t* scene, const uint32_t pass, void* passed_on,
-                                 void* passed_on_2) {
-    CHECK(pass == 0xc && passed_on == g_room && passed_on_2 == g_window);
-    if (g_lamp_entry) {
-        g_draw_area_lamp((const uint8_t*)g_lamp_entry, 0, nullptr, nullptr); // a room's lamps go first
-    }
-    g_write_sun(nullptr, g_lit);
-    return 7;
 }
 
 /// The game's: keeps the block.
@@ -127,13 +111,9 @@ static void real_set_sky([[maybe_unused]] uint8_t* sky, const uint32_t time) {
 /// Hands out the stand-ins.
 void wsmod_hook_list_add([[maybe_unused]] WSModHookList* list, const uint32_t rva, void* detour, void** original) {
     switch (rva) {
-    case 0x366730:
-        g_light_scene = (LightScene*)detour;
-        *original = (void*)real_light_scene;
-        break;
-    case 0x25e8c0:
-        g_write_sun = (WriteSun*)detour;
-        *original = (void*)real_write_sun;
+    case 0x262c40:
+        g_turn_light = (TurnLight*)detour;
+        *original = (void*)real_turn_light;
         break;
     case 0x2605a0:
         g_draw_lamp = (DrawLamp*)detour;
@@ -179,16 +159,21 @@ static void fill(float block[WSMOD_SUN_BLOCK_FLOATS], const float light, const f
     block[LIFT] = lift;
 }
 
-/// Lights a scene with a block, as the game does.
+/// Has the game make a light ready for a frame: copied from its sky, and turned to the camera.
 ///
-/// @param scene  The scene.
-/// @param block  The block.
-/// @return Whether the game's function got it as it is.
-static bool lit_in(const uint8_t* scene, const float* block) {
-    g_lit = block;
-    CHECK(g_light_scene(scene, 0xc, g_room, g_window) == 7);
+/// @param scene  The scene it is in.
+/// @param light  The light: the outdoors', or else a room's.
+/// @return Whether it stayed as it was.
+static bool lit_in(const uint8_t* scene, const float* light) {
+    float* block = light == g_outdoors ? g_scene_light : (float*)(g_room_light + 0x40);
+    memcpy(g_room_light + 0x10, &scene, sizeof scene);
+    memcpy(block, light, sizeof g_written);
+    g_turned = false;
+    g_turn_light(block, g_room, g_window);
+    CHECK(g_turned);
+    memcpy(g_written, block, sizeof g_written);
     wsmod_world_skies_frame_end();
-    return memcmp(g_written, block, sizeof g_written) == 0;
+    return memcmp(g_written, light, sizeof g_written) == 0;
 }
 
 /// The same in the world.
@@ -197,14 +182,6 @@ static bool lit_in(const uint8_t* scene, const float* block) {
 /// @return As lit_in.
 static bool lit_as_is(const float* block) {
     return lit_in(g_world, block);
-}
-
-/// Lights a character in a window of the interface, which the game does without lighting a scene.
-///
-/// @return Whether the game's function got its light as it is.
-static bool window_as_is() {
-    g_write_sun(nullptr, g_window);
-    return memcmp(g_written, g_window, sizeof g_written) == 0;
 }
 
 /// Draws a lamp outdoors.
@@ -216,20 +193,20 @@ static float lamp() {
     return g_strength;
 }
 
-/// Draws a lamp in a room, as the game lights a scene.
+/// Draws a lamp in a room, once its light is ready.
 ///
 /// @param scene  The scene.
 /// @return Its strength.
 static float lamp_inside(const uint8_t* scene) {
-    static alignas(16) uint8_t light[0x40 + sizeof g_room];
     static alignas(8) uint8_t area[0x20];
-    memcpy(light + 0x40, g_room, sizeof g_room);
-    const void* pointer = light;
+    const void* pointer = g_room_light;
     memcpy(area + 0x18, &pointer, sizeof pointer);
     const void* const entry[2] = {area, nullptr};
-    g_lamp_entry = entry;
+    if (g_outdoors_first) {
+        (void)lit_as_is(g_outdoors); // a frame begins with that
+    }
     (void)lit_in(scene, g_room);
-    g_lamp_entry = nullptr;
+    g_draw_area_lamp((const uint8_t*)entry, 0, nullptr, nullptr);
     return g_strength;
 }
 
@@ -429,7 +406,7 @@ int main() {
     fill(g_room, 0.4f, 1.0f);
     fill(g_window, 0.1f, 0.0f);
     g_window[SUN + 2] = 0.6f; // blue, as moonlight is
-    CHECK(wsmod_world_skies_install() && wsmod_game_lights_install() && g_light_scene && g_write_sun && g_draw_lamp &&
+    CHECK(wsmod_world_skies_install() && wsmod_game_lights_install() && g_turn_light && g_draw_lamp &&
         g_draw_area_lamp);
     CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f && sun_red(2) == 2.0f); // not on yet
     g_outdoors[0xb9] = 0.0f; // the game has no haze over the sky
@@ -439,9 +416,10 @@ int main() {
     wsmod_world_skies_set(&look);
     CHECK(lit_as_is(g_room) && lamp() == 1.0f); // the outdoors not seen yet: a dungeon may have none
     CHECK(fabsf(lamp_inside(g_world) - 0.6f) < 1e-3f); // but its rooms have floors
+    g_outdoors_first = true;
     (void)lit_as_is(g_outdoors); // by day, and with no shadow map, as with shadows off in the game's options
     CHECK(lamp() == 0.25f && lit_as_is(g_room)); // the ground is bright enough, and the shade brighter than the room
-    CHECK(window_as_is()); // a window's light is its own
+    CHECK(lit_in(g_worlds[1], g_window)); // the light of a picture in the interface is its own
     CHECK(fabsf(lamp_inside(g_world) - (1.3f - 0.4f * 1.75f)) < 1e-3f); // on a floor that is bright already, ...
     fill(g_room, 0.1f, 1.0f);
     CHECK(lamp_inside(g_world) == 1.0f); // ... in a dark room, where it could be stronger, ...
@@ -488,12 +466,12 @@ int main() {
     give_day(); // in one with a day and a night it is a moon's, and loses some of its color
     g_day = 0.0f;
     (void)sun_red(3);
-    CHECK(!lit_as_is(g_outdoors) && g_said_sun == g_written[SUN] && g_said_sun > 0.1f); // it is handed on as it became
+    CHECK(!lit_as_is(g_outdoors) && g_scene_light[SUN] > 0.1f); // where all that is drawn finds it
     const float floor = 0.4f * 1.75f;
     const float dimmed = (floor + 0.1f * 0.92f) / 2.0f; // the room is, half way to the shade: there is more room for it
     CHECK(fabsf(lamp_inside(g_world) - (1.3f - dimmed)) < 1e-3f);
     CHECK(lamp() > 1.0f && lamp() < 1.25f && !lit_as_is(g_room) && g_written[SUN] < 0.24f && g_written[SUN] > 0.21f);
-    CHECK(window_as_is() && lit_in(g_worlds[1], g_window)); // that of another scene too
+    CHECK(lit_in(g_worlds[1], g_window));
     g_world = g_worlds[1]; // another world: its rooms are not dimmed by the last one's night
     CHECK(lit_as_is(g_room) && lamp() == 1.0f);
     (void)lit_as_is(g_outdoors);
@@ -538,7 +516,7 @@ int main() {
     wsmod_game_lights_set(nullptr); // as when the device is replaced
     CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f && sun_red(5) == 5.0f);
     CHECK(lamp_inside(g_world) == 1.0f);
-    CHECK(g_said_sun == 0.0f && wsmod_game_lights_day() == 0.0f);
+    CHECK(wsmod_game_lights_day() == 0.0f);
     test_room_glow();
     return check_report();
 }

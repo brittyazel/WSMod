@@ -1,8 +1,8 @@
 // outdoor_light - the light of the world's outdoors, as things are lit by it
 //
-// The game keeps a scene's sun and sky in one block of numbers, which it hands to its renderer. `lighting` shares them
-// out anew in a copy; it says that copy here, so that what is lit elsewhere (the far land of `distance_render`) gets
-// the same light. Without it the light is the game's. Only for the thread that renders. Build 16042.
+// The game keeps a scene's sun and sky in one block of numbers, which all that is drawn in a frame is lit with.
+// `lighting` shares them out anew in that block, so what is lit elsewhere (the far land of `distance_render`) gets the
+// same light from it. Only for the thread that renders. Build 16042.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -47,18 +47,13 @@ typedef struct {
 /// @return True if it is; false for a room's, and for a character's in a window.
 [[nodiscard]] bool wsmod_outdoor_light_is(const void* light);
 
-/// Call to get at a scene's outdoor light itself, as the game has it.
+/// Call to get at a scene's outdoor light itself.
 ///
 /// @param scene  The scene.
 /// @return Its block.
 [[nodiscard]] const float* wsmod_outdoor_light_of(const uint8_t* scene);
 
-/// Call when the world's outdoors is lit with other light than the game's, with what it is lit with.
-///
-/// @param block  WSMOD_SUN_BLOCK_FLOATS floats; nullptr: it is the game's again.
-void wsmod_outdoor_light_say(const float* block);
-
-/// Call to get the light. Said light is of the last frame, with that frame's camera.
+/// Call to get the light of the frame, and its camera.
 ///
 /// @param light  Receives it.
 /// @return False outside the world.

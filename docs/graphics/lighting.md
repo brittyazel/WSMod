@@ -22,7 +22,8 @@ It is on by default. `wsmod\lighting_off` brings the game's light back while the
 
 ## The sun gets its light back
 
-`light_balance` works on a copy of the block as the game hands it to its renderer (`FUN_14025e8c0`), for each color:
+Once a frame the game copies the block and turns it into the camera's space (`FUN_140262c40`). All that is drawn reads that
+copy: what is solid, glass, particles, and ribbons. `light_balance` changes it right there, for each color:
 
 1. It finds how strong a source where the sun is would have to be to make the sky as lopsided as it is.
 2. By day it takes half of that source out of the sky's nine numbers.
@@ -144,7 +145,7 @@ is past white. That waits for the graphics card, which is a short hitch.
 
 - The character screen, and characters in windows. The character screen is lit by strong colored lamps close by, which
   made faces a flat pink when they were made stronger.
-- See-through things and particles. Their shaders get the sun and the sky another way.
+- The clouds and the rest of the sky's models: they are lit by the sky itself.
 
 ## How it looks is not a setting
 
@@ -152,8 +153,8 @@ The values were chosen together, and with those of `shadows` and `ssao`. They ar
 With `debug_tune = yes` in `diagnostics.ini` others are read from `wsmod\lighting_tune.txt` while the game runs, a
 `key = value` line for each.
 
-The light that `lighting` makes of the outdoors is also said to `game/outdoor_light`, so that the far land of
-`distance_render` is lit alike.
+As the block itself is changed, the far land of `distance_render` is lit alike: it reads the same one
+(`game/outdoor_light`).
 
 ## What it costs
 

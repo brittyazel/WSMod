@@ -25,7 +25,7 @@ bends what it reflects. WSMod does not touch it.
 
 | What | Ours |
 |---|---|
-| The sky's light, nine numbers a color | `lighting` shares it out anew; **not for see-through things** (3) |
+| The sky's light, nine numbers a color | `lighting` shares it out anew, for see-through things too since 2027-01-01 (3) |
 | The sun's color and way | the same; `skybox` moves it |
 | The color of its highlights | kept; grayed with the moon's |
 | How far its shadows are lifted | read: above a half it is indoors |
@@ -46,10 +46,11 @@ bends what it reflects. WSMod does not touch it.
    Fixed on 2027-01-01: the far land and what stands on it have the same, by the same arithmetic (`under_clouds` in
    `far_view.hlsl`). Left: `godrays` do not know of clouds, and the fixed way is not where `skybox` has the sun, near
    or far.
-3. **See-through things keep the game's light.** Glass, particles, and ribbons get the same block of numbers, but each
-   from a function of its own (`FUN_1403283c0`, `FUN_140315e90`, `FUN_140323d50`, `FUN_1402d8010`), and `lighting`
-   changes only what `FUN_14025e8c0` writes. By day that is hardly a difference. At night they are lit by a brighter
-   and bluer sky than what is around them: in a quarter of the zones with a night by 1.5 times or more.
+3. **See-through things keep the game's light.** Glass, particles, and ribbons read the same block of numbers as the
+   rest, and `lighting` changed only what one function (`FUN_14025e8c0`) made of it for solid things. By day that was
+   hardly a difference. At night they were lit by a brighter and bluer sky than what is around them: in a quarter of
+   the zones with a night by 1.5 times or more. Fixed on 2027-01-01: the block itself is changed, where the game turns
+   it into the camera's space (`FUN_140262c40`).
 4. **Far things do not shine**: no highlights and no reflections. Hardly seen at that distance; not measured.
 
 ## Where it moves away from the game's look

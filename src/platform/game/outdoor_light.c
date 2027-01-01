@@ -12,9 +12,6 @@
 /// Where the scene has the outdoors' block, as the camera sees it (FUN_14036e3a0 fills it each frame).
 static constexpr size_t SCENE_LIGHT_BLOCK = 0xdb0;
 
-static WSModOutdoorLight g_said;
-static const uint8_t* g_said_of; ///< The world it was said in; nullptr: none was.
-
 /// Copies the axes.
 ///
 /// @param scene   The scene.
@@ -36,27 +33,11 @@ const float* wsmod_outdoor_light_of(const uint8_t* scene) {
     return (const float*)(scene + SCENE_LIGHT_BLOCK);
 }
 
-/// Keeps a copy, for this world.
-void wsmod_outdoor_light_say(const float* block) {
-    const uint8_t* scene = wsmod_world_scene();
-    if (!block || !scene) {
-        g_said_of = nullptr;
-        return;
-    }
-    memcpy(g_said.block, block, sizeof g_said.block);
-    read_camera(scene, g_said.camera);
-    g_said_of = scene;
-}
-
-/// What was said in this world, or the scene's own.
+/// A copy.
 bool wsmod_outdoor_light_get(WSModOutdoorLight* light) {
     const uint8_t* scene = wsmod_world_scene();
     if (!scene) {
         return false;
-    }
-    if (g_said_of == scene) {
-        *light = g_said;
-        return true;
     }
     memcpy(light->block, wsmod_outdoor_light_of(scene), sizeof light->block);
     read_camera(scene, light->camera);
