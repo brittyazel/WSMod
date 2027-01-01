@@ -110,6 +110,8 @@ static bool g_hdr; ///< The swap chain's color space is HDR10's.
 static bool g_settled; ///< That and g_look are what this swap chain has.
 static bool g_refused; ///< HDR10 was refused for it.
 static DWORD g_thread; ///< The one that renders.
+/// What the game had its swap chain made with: what it copies its frame into has that format.
+static DXGI_FORMAT g_games_format;
 
 /// Reads a pointer from one of the game's objects.
 ///
@@ -173,6 +175,9 @@ static void take_over(uint8_t* window, IDXGISwapChain* swap_chain) {
         wsmod_log("lighting: no HDR in exclusive full screen: play in a window or borderless for it");
         return;
     }
+    if (desc.BufferDesc.Format != DXGI_FORMAT_R10G10B10A2_UNORM) { // else it was resized as it was: with our format
+        g_games_format = desc.BufferDesc.Format;
+    }
     const UINT width = desc.BufferDesc.Width;
     const UINT height = desc.BufferDesc.Height;
     HRESULT hr = IDXGISwapChain_ResizeBuffers(swap_chain, 0, width, height, DXGI_FORMAT_R10G10B10A2_UNORM, desc.Flags);
@@ -183,7 +188,7 @@ static void take_over(uint8_t* window, IDXGISwapChain* swap_chain) {
     ID3D11RenderTargetView* target;
     ID3D11Texture2D* picture = make_picture(width, height, &target);
     if (!picture) {
-        hr = IDXGISwapChain_ResizeBuffers(swap_chain, 0, width, height, desc.BufferDesc.Format, desc.Flags);
+        hr = IDXGISwapChain_ResizeBuffers(swap_chain, 0, width, height, g_games_format, desc.Flags);
         wsmod_log("lighting: no HDR: the picture for it could not be made (the swap chain is as it was: 0x%08lx)",
                   (unsigned long)hr);
         return;
@@ -235,7 +240,7 @@ static ID3D11Texture2D* picture_in_8_bits() {
     if (!g_shown.copy) {
         const D3D11_TEXTURE2D_DESC desc = {
                 .Width = g_shown.width, .Height = g_shown.height, .MipLevels = 1, .ArraySize = 1,
-                .Format = DXGI_FORMAT_B8G8R8A8_UNORM, .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
+                .Format = g_games_format, .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
                 .BindFlags = D3D11_BIND_RENDER_TARGET,
             };
         if (FAILED(wsmod_d3d11_create_texture_2d(g_device, &desc, nullptr, &g_shown.copy))) {
