@@ -39,6 +39,9 @@ typedef struct {
     WSModOcclusionUse use;
     ID3D11RenderTargetView* out; ///< The last pass's target.
     ID3D11ShaderResourceView* before; ///< With WSMOD_OCCLUSION_OVER_ADDED_LIGHT: the target from before the light.
+    /// With WSMOD_OCCLUSION_OVER_ADDED_LIGHT: the G-buffer's colors, whose alpha is how much of each is its own glow: that
+    /// is not darkened.
+    ID3D11ShaderResourceView* surfaces;
     /// Only the grass and shrubs of this round show: they are darkened less, and the alpha, which holds how far each
     /// has faded out, is not to darken them.
     bool plants;
@@ -66,6 +69,12 @@ void wsmod_occlusion_passes_device_made(ID3D11Device* device, ID3D11DeviceContex
 ///
 /// @return True if so.
 [[nodiscard]] bool wsmod_occlusion_passes_broken();
+
+/// Call, once ready, at a draw that lights by the sun and the sky, before the pass over the light it adds: keeps what it
+/// multiplies the surfaces' colors by.
+///
+/// @param context  The game's immediate context.
+void wsmod_occlusion_passes_light(ID3D11DeviceContext* context);
 
 /// Call, once ready, to run them.
 ///

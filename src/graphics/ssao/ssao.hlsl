@@ -15,6 +15,13 @@ cbuffer Settings : register(b0) {
     float3 unused;
 };
 
+// the fourth row of the lighting's own constants
+cbuffer Surfaces : register(b1) {
+    float surface_scale; // what the game multiplies a surface's color and its alpha by
+    float3 not_used;
+};
+
+Texture2D<float4> surface_texture : register(t0); // direct_ps: the G-buffer's colors; the alpha: how much is glow
 Texture2D<float4> before_texture : register(t1); // direct_ps: the lit image as it was before the round
 Texture2D<float> ao_texture : register(t2); // the finished occlusion, 1 = open
 
@@ -42,12 +49,17 @@ float sky_part(float ao) {
 // becomes before + (lit - before) * m, so what was in it before the round (the sky, far land, the round's first
 // half) stays as it was
 //
+// What glows by itself is as bright in a corner as in the open. The game adds that with the sky's light, as the surface's
+// color times its alpha, so as much of it as the blend takes is given back.
+//
 // @param pixel  The screen pixel.
 // @param ao     The occlusion there, 1 = open.
-// @return before * (1 - m) in rgb (t1, the lit image before the round), m in alpha.
+// @return (before + glow) * (1 - m) in rgb (before: t1, the lit image before the round), m in alpha.
 float4 darken(int2 pixel, float ao) {
     const float direct = direct_part(ao);
-    return float4(before_texture.Load(int3(pixel, 0)).rgb * (1 - direct), direct);
+    const float4 surface = surface_texture.Load(int3(pixel, 0)) * surface_scale;
+    const float3 glow = surface.rgb * surface.a;
+    return float4((before_texture.Load(int3(pixel, 0)).rgb + glow) * (1 - direct), direct);
 }
 
 // the finished occlusion out to the game: the blend state decides where it goes (the alpha, the sky's share, multiplied

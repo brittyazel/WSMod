@@ -74,6 +74,7 @@ static bool g_log_cost;
 static WSModRound g_round;
 static ID3D11RenderTargetView* g_lit;
 static ID3D11ShaderResourceView* g_lit_before; // the lit image from before its light (for DIRECT_LIGHT), if copied
+static ID3D11ShaderResourceView* g_surfaces; // with that: the G-buffer's colors, with a reference for the round
 
 // Whether our textures hold the finished occlusion of the G-buffer as it is now. Made when it is worked out; lost when
 // the game draws into the G-buffer's normal texture (the clutter round and the next frame do), and when the depth or
@@ -278,6 +279,11 @@ static bool apply_with_depth(ID3D11DeviceContext* context, ID3D11ShaderResourceV
     const bool fresh = g_occlusion_fresh;
     *(fresh ? &g_reused : &g_computed) += 1;
     g_lit_before = g_settings.direct > 0 ? wsmod_lit_copy_take(context, g_lit) : nullptr;
+    WSMOD_RELEASE_CLEAR(g_surfaces);
+    if (g_lit_before) {
+        ID3D11DeviceContext_PSGetShaderResources(context, 0, 1, &g_surfaces);
+        wsmod_occlusion_passes_light(context);
+    }
     if (!g_first_lit) {
         g_first_lit = (uintptr_t)g_lit; // only its identity is kept
     }
@@ -324,6 +330,7 @@ static void end_round(ID3D11DeviceContext* context, const WSModRound* ended) {
         if (g_lit_before) {
             run.use = WSMOD_OCCLUSION_OVER_ADDED_LIGHT;
             run.before = g_lit_before;
+            run.surfaces = g_surfaces;
             wsmod_occlusion_passes_run(context, &run);
         }
         if (g_show_ao) {
@@ -333,6 +340,7 @@ static void end_round(ID3D11DeviceContext* context, const WSModRound* ended) {
         wsmod_gpu_timer_end(g_timer, context, timing);
     }
     g_lit_before = nullptr;
+    WSMOD_RELEASE_CLEAR(g_surfaces);
     WSMOD_RELEASE(g_lit);
     g_lit = nullptr;
 }

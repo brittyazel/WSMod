@@ -49,6 +49,10 @@ The sky's light is a small part of a sunlit scene. So the rest gets a fifth of t
 and what was in the picture before, such as the sky, is kept from the copy. As that takes from the sky's light as well,
 the alpha gets occlusion / m, and the sky's light comes out at the occlusion in the end.
 
+**What glows by itself is left as it is.** The game adds a lamp's or a sign's own glow in the same draw as the sky's light,
+so this took up to a fifth of it in a corner. The G-buffer's first picture has in its alpha how much of each color is glow
+(see [lighting.md](lighting.md#hdr)), and as much of that as the multiplication takes is given back.
+
 If the picture cannot be copied, this last step is left out. That has not been seen.
 
 ## The occlusion

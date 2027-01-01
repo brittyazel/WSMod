@@ -9,6 +9,7 @@
 #include "ssao_shaders.h"
 
 #include "../../platform/com.h"
+#include "../../platform/d3d11/constants.h"
 #include "../../platform/d3d11/fullscreen.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/pass_state.h"
@@ -22,6 +23,10 @@ static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
 static WSModOcclusionSettings g_settings;
 
+/// Where LightSunSkyPS has what it multiplies a surface's color and its alpha by: the first number of cb0's fourth row.
+static constexpr UINT SURFACE_SCALE_ROW = 3;
+static constexpr UINT SURFACE_SCALE_BYTES = 16;
+
 /// The objects of ours the passes use. Made at the first round, the texture again when the target size changes.
 typedef struct {
     bool made;
@@ -30,6 +35,7 @@ typedef struct {
     ID3D11PixelShader* apply;
     ID3D11PixelShader* direct;
     ID3D11Buffer* settings; // ssao.hlsl's Settings
+    ID3D11Buffer* surfaces; // and its Surfaces: a row of the game's own
     ID3D11BlendState* opaque;
     ID3D11BlendState* multiply_alpha; // the G-buffer's alpha (ambient occlusion) times the occlusion
     ID3D11BlendState* replace_alpha; // the occlusion in that alpha's place
@@ -63,6 +69,9 @@ static bool make_fixed_objects() {
             .ByteWidth = sizeof settings, .Usage = D3D11_USAGE_IMMUTABLE, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
     const D3D11_SUBRESOURCE_DATA settings_data = {.pSysMem = settings};
+    const D3D11_BUFFER_DESC surfaces_desc = {
+            .ByteWidth = SURFACE_SCALE_BYTES, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
+        };
 
     D3D11_BLEND_DESC opaque = {};
     opaque.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
@@ -92,6 +101,7 @@ static bool make_fixed_objects() {
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_apply_ps, sizeof ssao_apply_ps, &g_res.apply)) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_direct_ps, sizeof ssao_direct_ps,
             &g_res.direct)) &&
+        SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &surfaces_desc, nullptr, &g_res.surfaces)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &settings_data, &g_res.settings)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &opaque, &g_res.opaque)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &multiply_alpha, &g_res.multiply_alpha)) &&
@@ -185,7 +195,9 @@ void wsmod_occlusion_passes_run(ID3D11DeviceContext* context, const WSModOcclusi
     wsmod_d3d11_set_targets(context, 1, &run->out, nullptr);
     ID3D11DeviceContext_PSSetShaderResources(context, 2, 1, &g_res.finished_view);
     if (over_added_light) {
-        ID3D11DeviceContext_PSSetShaderResources(context, 1, 1, &run->before);
+        ID3D11ShaderResourceView* const light[2] = {run->surfaces, run->before};
+        ID3D11DeviceContext_PSSetShaderResources(context, 0, 2, light);
+        ID3D11DeviceContext_PSSetConstantBuffers(context, 1, 1, &g_res.surfaces);
     }
     ID3D11DeviceContext_OMSetBlendState(context, blend_for(run), no_factor, 0xffffffff);
     ID3D11DeviceContext_PSSetShader(context, over_added_light ? g_res.direct : g_res.apply, nullptr, 0);
@@ -193,6 +205,12 @@ void wsmod_occlusion_passes_run(ID3D11DeviceContext* context, const WSModOcclusi
 
     ID3D11DeviceContext_PSSetShaderResources(context, 0, 4, none);
     wsmod_d3d11_pass_state_restore(context, g_context1, &saved);
+}
+
+/// By a copy on the graphics card.
+void wsmod_occlusion_passes_light(ID3D11DeviceContext* context) {
+    (void)wsmod_d3d11_constants_copy(context, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 0, SURFACE_SCALE_ROW,
+                                     g_res.surfaces, 0, SURFACE_SCALE_BYTES);
 }
 
 /// Keeps what it is given.

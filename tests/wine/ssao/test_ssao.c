@@ -44,6 +44,8 @@ static Thing g_clutter = {.methods = &g_methods, .width = WIDTH};
 static Thing g_depth = {.methods = &g_methods, .width = WIDTH};
 static Thing g_other_depth = {.methods = &g_methods, .width = WIDTH};
 static Thing g_shader = {.methods = &g_methods};
+static Thing g_colors = {.methods = &g_methods, .width = WIDTH}; ///< The surfaces', at t0.
+static bool g_noted_light; ///< What the lighting multiplies them by was kept.
 static Thing g_partner = {.methods = &g_methods};
 static Thing g_copy; ///< Only by address, as the next.
 static Thing g_normals;
@@ -162,6 +164,11 @@ void wsmod_lighting_gbuffer_bind([[maybe_unused]] ID3D11DeviceContext* context) 
     did('b');
 }
 
+/// Notes it.
+void wsmod_occlusion_passes_light([[maybe_unused]] ID3D11DeviceContext* context) {
+    g_noted_light = true;
+}
+
 /// Makes nothing.
 void wsmod_occlusion_passes_device_made([[maybe_unused]] ID3D11Device* device,
                                         [[maybe_unused]] ID3D11DeviceContext1* context1,
@@ -197,6 +204,8 @@ void wsmod_occlusion_passes_run([[maybe_unused]] ID3D11DeviceContext* context, c
         break;
     case WSMOD_OCCLUSION_OVER_ADDED_LIGHT:
         CHECK(run->before != nullptr);
+        CHECK(run->surfaces == (ID3D11ShaderResourceView*)&g_colors && g_noted_light); // what glows is left alone
+        g_noted_light = false;
         did('O');
         break;
     case WSMOD_OCCLUSION_SHOWN:
@@ -270,6 +279,15 @@ static void STDMETHODCALLTYPE get_targets([[maybe_unused]] ID3D11DeviceContext* 
     *targets = (ID3D11RenderTargetView*)g_target;
 }
 
+/// The surfaces' colors, at t0.
+static void STDMETHODCALLTYPE get_textures([[maybe_unused]] ID3D11DeviceContext* context, const UINT first,
+                                           const UINT count, ID3D11ShaderResourceView** views) {
+    CHECK(first == 0 && count == 1);
+    g_colors.references++;
+    views[0] = (ID3D11ShaderResourceView*)&g_colors;
+}
+
+/// The draw's viewport.
 static void STDMETHODCALLTYPE get_viewports([[maybe_unused]] ID3D11DeviceContext* context, UINT* count,
                                             D3D11_VIEWPORT* viewports) {
     const D3D11_VIEWPORT viewport = {.TopLeftX = 0.5f, .TopLeftY = 0.5f, .Width = g_viewport, .Height = HEIGHT};
@@ -336,6 +354,7 @@ static void end_frame() {
     g_changes++;
     CHECK(g_scene.references == 0 && g_new_scene.references == 0 && g_clutter.references == 0);
     CHECK(g_depth.references == 0 && g_other_depth.references == 0 && g_shader.references == 0);
+    CHECK(g_colors.references == 0);
 }
 
 /// Starts the feature with these settings.
@@ -491,6 +510,7 @@ static void test_without() {
 int main() {
     g_methods.Release = release;
     g_context_methods.OMGetRenderTargets = get_targets;
+    g_context_methods.PSGetShaderResources = get_textures;
     g_context_methods.RSGetViewports = get_viewports;
     g_context_methods.PSGetShader = get_shader;
     g_context_methods.OMGetBlendState = get_blend;
