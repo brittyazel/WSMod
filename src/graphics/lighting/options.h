@@ -1,7 +1,7 @@
 // options - the lighting feature's settings: the [lighting] section of wsmod/settings.ini. Pure C (host-testable).
 //
 // How the light looks is fixed here (the table in options.c): the values belong together, and with shadows' and ssao's.
-// The section has only a debugging key, debug_tune, which reads other values from a file while the game runs,
+// The section has HDR's keys, and a debugging key, debug_tune, which reads other values from a file while the game runs,
 // to work on them. Also here: what the shaders and the lights are given for them.
 //
 // SPDX-License-Identifier: MIT

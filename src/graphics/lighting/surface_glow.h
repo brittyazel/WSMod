@@ -54,9 +54,11 @@ void wsmod_surface_glow_unbind(ID3D11DeviceContext* context);
 
 /// Call at the end of each frame, before it is shown: clears the surfaces for the next.
 ///
-/// @param context  The game's immediate context.
-/// @param wanted   Take a copy in the next.
-void wsmod_surface_glow_frame_end(ID3D11DeviceContext* context, bool wanted);
+/// @param context        The game's immediate context.
+/// @param screen_width   The frame's, in pixels: by it the world's surfaces are told from a portrait's.
+/// @param screen_height  The same.
+/// @param wanted         Take a copy in the next.
+void wsmod_surface_glow_frame_end(ID3D11DeviceContext* context, UINT screen_width, UINT screen_height, bool wanted);
 
 /// Call when the game makes another device: the copy is the old one's.
 void wsmod_surface_glow_device_lost();

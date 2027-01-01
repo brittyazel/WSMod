@@ -11,6 +11,7 @@
 
 #include "../../platform/clock.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/map_window_layout.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 
@@ -18,12 +19,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// The game's own steps of the zoom: CodeEnumDisplayMode.
-enum { LEVEL_CLOSEST = 1, LEVEL_PANNING = 2, LEVEL_WHOLE_ZONE = 3 };
-
-static constexpr float CLOSEST_LEVEL_ZOOM = 2.0f; ///< How large the game draws the map at LEVEL_CLOSEST; else at 1.
-static constexpr uint8_t MOUSE_IS_OVER = 0x80; ///< In MapWindow.flags.
-static constexpr uint8_t WHEEL_IS_OFF = 0x01; ///< In MapWindow.style: the form's DisableWheelZoom.
+/// How large the game draws the map at its closest level; else at 1.
+static constexpr float CLOSEST_LEVEL_ZOOM = (float)WSMOD_MAP_CLOSEST_SCALE;
+static constexpr uint8_t MOUSE_IS_OVER = 0x80; ///< In WSModMapWindow.flags.
+static constexpr uint8_t WHEEL_IS_OFF = 0x01; ///< In WSModMapWindow.style: the form's DisableWheelZoom.
 static constexpr float WHEEL_NOTCH = 120.0f; ///< Windows' WHEEL_DELTA: what one notch of an ordinary wheel sends.
 static constexpr float HARDLY_LARGER = 1.1f; ///< A map this many times larger looks the same at a glance.
 static constexpr double LONGEST_FRAME_MS = 100.0; ///< A glide goes on as if no frame took longer.
@@ -33,41 +32,6 @@ typedef struct {
     int32_t x;
     int32_t y;
 } Point;
-
-/// A rectangle in pixels.
-typedef struct {
-    int32_t left;
-    int32_t top;
-    int32_t right;
-    int32_t bottom;
-} Rectangle;
-
-/// What is used of the game's ZoneMapWindow. Places in it count from its own upper left corner.
-typedef struct {
-    uint8_t unused_0[0x1c];
-    uint8_t flags;
-    uint8_t unused_1[0x298 - 0x1d];
-    uint8_t style;
-    uint8_t unused_2[0x2cc - 0x299];
-    Rectangle area; ///< The window's own.
-    uint8_t unused_3[0x400 - 0x2dc];
-    int32_t is_changed; ///< Has the regions and their names laid out anew.
-    uint8_t unused_4[0x480 - 0x404];
-    void* zone; ///< The zone shown.
-    uint8_t unused_5[0x4c4 - 0x488];
-    int32_t is_held; ///< Whether the mouse has hold of the map.
-    int32_t was_moved; ///< Whether the player moved the map: it no longer follows the character.
-    uint8_t unused_6[0x4e0 - 0x4cc];
-    float scroll[4]; ///< How many of the map's pixels are left of the window, and above; the others are 0.
-    int32_t level; ///< The step of the zoom: LEVEL_CLOSEST and so on.
-    int32_t closest_level; ///< The first that it may have.
-} MapWindow;
-
-static_assert(offsetof(MapWindow, flags) == 0x1c && offsetof(MapWindow, style) == 0x298);
-static_assert(offsetof(MapWindow, area) == 0x2cc && offsetof(MapWindow, is_changed) == 0x400);
-static_assert(offsetof(MapWindow, zone) == 0x480 && offsetof(MapWindow, is_held) == 0x4c4);
-static_assert(offsetof(MapWindow, was_moved) == 0x4c8 && offsetof(MapWindow, scroll) == 0x4e0);
-static_assert(offsetof(MapWindow, level) == 0x4f0 && offsetof(MapWindow, closest_level) == 0x4f4);
 
 /// A value on Lua's stack (TValue).
 typedef struct {
@@ -87,7 +51,7 @@ static_assert(sizeof(LuaValue) == 0x10 && offsetof(LuaState, top) == 0x10);
 
 /// What a drawing of the renderer's calls to set its shader up.
 typedef struct {
-    const MapWindow* window; ///< What it is called with.
+    const WSModMapWindow* window; ///< What it is called with.
     void* function;
 } DrawSetup;
 
@@ -95,26 +59,26 @@ typedef struct {
 ///
 /// @param window  The window.
 /// @return The meters.
-typedef float LandPerPixel(const MapWindow* window);
+typedef float LandPerPixel(const WSModMapWindow* window);
 
 /// FUN_14052b810: says where in its square picture the map is, at a zoom of 1.
 ///
 /// @param window  The window.
 /// @param part    Receives the rectangle.
 /// @return `part`.
-typedef Rectangle* MapPart(const MapWindow* window, Rectangle* part);
+typedef WSModMapRectangle* MapPart(const WSModMapWindow* window, WSModMapRectangle* part);
 
 /// FUN_14052b440: works out where in its window the map is drawn.
 ///
 /// @param window  The window.
 /// @param place   Receives the rectangle.
 /// @return `place`.
-typedef Rectangle* FindPlace(const MapWindow* window, Rectangle* place);
+typedef WSModMapRectangle* FindPlace(const WSModMapWindow* window, WSModMapRectangle* place);
 
 /// FUN_14052e280: keeps the scrolling within the map.
 ///
 /// @param window  The window.
-typedef void LimitScroll(MapWindow* window);
+typedef void LimitScroll(WSModMapWindow* window);
 
 /// FUN_14052e4a0: a turn of the wheel over the window, which goes to the next level and tells the interface.
 ///
@@ -122,12 +86,12 @@ typedef void LimitScroll(MapWindow* window);
 /// @param mouse   Where the mouse is.
 /// @param turn    How far, 120 for a notch: above 0 to go closer, below to go further away.
 /// @return 0 if it was used.
-typedef uint64_t TurnWheel(MapWindow* window, const Point* mouse, int32_t turn);
+typedef uint64_t TurnWheel(WSModMapWindow* window, const Point* mouse, int32_t turn);
 
 /// FUN_14052a8c0: the window's work in each frame.
 ///
 /// @param window  The window.
-typedef void Tick(MapWindow* window);
+typedef void Tick(WSModMapWindow* window);
 
 /// FUN_140530dd0: ZoneMapWindow:SetDisplayMode, with which the interface sets the level.
 ///
@@ -139,7 +103,7 @@ typedef uint64_t SetLevel(void* lua);
 ///
 /// @param lua  The Lua state.
 /// @return The window, or nullptr.
-typedef MapWindow* WindowOf(void* lua);
+typedef WSModMapWindow* WindowOf(void* lua);
 
 /// FUN_140530160: ZoneMapWindow:CanZoomZone, with which the interface asks whether a map is larger than its window.
 ///
@@ -150,7 +114,7 @@ typedef uint64_t CanZoom(void* lua);
 /// FUN_14052db00 and FUN_14052de20: hand the shader its numbers for the map, and for the land not seen yet.
 ///
 /// @param window  The window.
-typedef void SetUpShader(const MapWindow* window);
+typedef void SetUpShader(const WSModMapWindow* window);
 
 /// FUN_140286880: draws a part of a picture with a shader of the caller's.
 ///
@@ -249,7 +213,7 @@ typedef struct {
 /// The zoom of the one map that was last zoomed. It counts only while that window is at the level it was made for: a
 /// level set in any other way brings the game's own zoom with it.
 static struct {
-    const MapWindow* window;
+    const WSModMapWindow* window;
     int32_t level;
     float zoom; ///< As it is drawn now.
     float target; ///< Where it glides to.
@@ -264,25 +228,25 @@ static bool g_wants_own_sizes;
 
 /// Says how large the game draws the map at a level that can be scrolled.
 ///
-/// @param level  LEVEL_CLOSEST or LEVEL_PANNING.
+/// @param level  WSMOD_MAP_LEVEL_CLOSEST or WSMOD_MAP_LEVEL_PANNING.
 /// @return The zoom.
 static float zoom_of_level(const int32_t level) {
-    return level == LEVEL_CLOSEST ? CLOSEST_LEVEL_ZOOM : 1.0f;
+    return level == WSMOD_MAP_LEVEL_CLOSEST ? CLOSEST_LEVEL_ZOOM : 1.0f;
 }
 
 /// Tells whether the zoom of g_view is that of a window.
 ///
 /// @param window  The window.
 /// @return True if so.
-static bool is_in_view(const MapWindow* window) {
-    return window == g_view.window && window->level == g_view.level && window->level <= LEVEL_PANNING;
+static bool is_in_view(const WSModMapWindow* window) {
+    return window == g_view.window && window->level == g_view.level && window->level <= WSMOD_MAP_LEVEL_PANNING;
 }
 
 /// Says how large a map that can be scrolled is drawn.
 ///
-/// @param window  The window, at LEVEL_CLOSEST or LEVEL_PANNING.
+/// @param window  The window, at WSMOD_MAP_LEVEL_CLOSEST or WSMOD_MAP_LEVEL_PANNING.
 /// @return The zoom.
-static float zoom_of(const MapWindow* window) {
+static float zoom_of(const WSModMapWindow* window) {
     return is_in_view(window) ? g_view.zoom : zoom_of_level(window->level);
 }
 
@@ -290,7 +254,7 @@ static float zoom_of(const MapWindow* window) {
 ///
 /// @param window  The window.
 /// @return The factor: 1 for the game's own.
-static float extra_scale(const MapWindow* window) {
+static float extra_scale(const WSModMapWindow* window) {
     if (g_wants_own_sizes || !is_in_view(window)) {
         return 1.0f;
     }
@@ -301,7 +265,7 @@ static float extra_scale(const MapWindow* window) {
 ///
 /// @param window  The window.
 /// @return The meters, for the zoom.
-static float land_per_pixel_detour(const MapWindow* window) {
+static float land_per_pixel_detour(const WSModMapWindow* window) {
     return g_real_land_per_pixel(window) / extra_scale(window);
 }
 
@@ -310,10 +274,10 @@ static float land_per_pixel_detour(const MapWindow* window) {
 /// @param window  The window.
 /// @param part    Receives the rectangle.
 /// @return `part`.
-static Rectangle* own_map_part(const MapWindow* window, Rectangle* part) {
+static WSModMapRectangle* own_map_part(const WSModMapWindow* window, WSModMapRectangle* part) {
     const bool wanted_before = g_wants_own_sizes;
     g_wants_own_sizes = true;
-    Rectangle* const result = g_real_map_part(window, part);
+    WSModMapRectangle* const result = g_real_map_part(window, part);
     g_wants_own_sizes = wanted_before;
     return result;
 }
@@ -323,8 +287,8 @@ static Rectangle* own_map_part(const MapWindow* window, Rectangle* part) {
 /// @param window  The window.
 /// @param part    Receives the rectangle, for the zoom.
 /// @return `part`.
-static Rectangle* map_part_detour(const MapWindow* window, Rectangle* part) {
-    Rectangle* const result = own_map_part(window, part);
+static WSModMapRectangle* map_part_detour(const WSModMapWindow* window, WSModMapRectangle* part) {
+    WSModMapRectangle* const result = own_map_part(window, part);
     const float scale = extra_scale(window);
     if (scale != 1.0f) {
         part->left = (int32_t)lroundf((float)part->left * scale);
@@ -339,7 +303,7 @@ static Rectangle* map_part_detour(const MapWindow* window, Rectangle* part) {
 ///
 /// @param real    The game's function.
 /// @param window  The window.
-static void set_up_with_own_sizes(SetUpShader* real, const MapWindow* window) {
+static void set_up_with_own_sizes(SetUpShader* real, const WSModMapWindow* window) {
     const bool wanted_before = g_wants_own_sizes;
     g_wants_own_sizes = true;
     real(window);
@@ -349,14 +313,14 @@ static void set_up_with_own_sizes(SetUpShader* real, const MapWindow* window) {
 /// Replacement for FUN_14052db00 (see SetUpShader).
 ///
 /// @param window  The window.
-static void set_up_map_detour(const MapWindow* window) {
+static void set_up_map_detour(const WSModMapWindow* window) {
     set_up_with_own_sizes(g_real_set_up_map, window);
 }
 
 /// Replacement for FUN_14052de20 (see SetUpShader).
 ///
 /// @param window  The window.
-static void set_up_unseen_detour(const MapWindow* window) {
+static void set_up_unseen_detour(const WSModMapWindow* window) {
     set_up_with_own_sizes(g_real_set_up_unseen, window);
 }
 
@@ -388,8 +352,8 @@ static void draw_part_detour(void* renderer, const DrawSetup* setup, const Point
 ///
 /// @param window  The window, with a zone.
 /// @return The zoom.
-static float whole_zoom(const MapWindow* window) {
-    Rectangle part;
+static float whole_zoom(const WSModMapWindow* window) {
+    WSModMapRectangle part;
     (void)own_map_part(window, &part);
     return wsmod_zoom_whole((float)(window->area.right - window->area.left),
             (float)(window->area.bottom - window->area.top), (float)(part.right - part.left),
@@ -402,10 +366,10 @@ static float whole_zoom(const MapWindow* window) {
 /// @param point   The point.
 /// @param zoom    How large the map is drawn now.
 /// @return The place, for g_view.
-static Spot find_spot(const MapWindow* window, const Point point, const float zoom) {
-    Rectangle place;
+static Spot find_spot(const WSModMapWindow* window, const Point point, const float zoom) {
+    WSModMapRectangle place;
     (void)g_find_place(window, &place);
-    const bool scrolls = window->level <= LEVEL_PANNING;
+    const bool scrolls = window->level <= WSMOD_MAP_LEVEL_PANNING;
     const float scroll_x = scrolls ? window->scroll[0] : 0.0f;
     const float scroll_y = scrolls ? window->scroll[1] : 0.0f;
     const Spot spot = {
@@ -419,8 +383,8 @@ static Spot find_spot(const MapWindow* window, const Point point, const float zo
 /// Scrolls the map so that the place kept is where it was, as far as the map goes.
 ///
 /// @param window  The window, whose zoom is that of g_view.
-static void scroll_to_spot(MapWindow* window) {
-    Rectangle place;
+static void scroll_to_spot(WSModMapWindow* window) {
+    WSModMapRectangle place;
     (void)g_find_place(window, &place);
     window->scroll[0] = g_view.spot.x * g_view.zoom - (float)(g_view.spot.point.x - place.left);
     window->scroll[1] = g_view.spot.y * g_view.zoom - (float)(g_view.spot.point.y - place.top);
@@ -440,31 +404,31 @@ static void scroll_to_spot(MapWindow* window) {
 /// @param mouse   Where the mouse is.
 /// @param level   The level: the next one either way.
 /// @return False if the game did not go there.
-static bool go_to_level(MapWindow* window, const Point* mouse, const int32_t level) {
+static bool go_to_level(WSModMapWindow* window, const Point* mouse, const int32_t level) {
     (void)g_real_turn_wheel(window, mouse, level < window->level ? 1 : -1);
     return window->level == level;
 }
 
 /// Zooms a map that shows a zone by one turn of the wheel.
 ///
-/// @param window   The window, at LEVEL_WHOLE_ZONE only to go closer.
+/// @param window   The window, at WSMOD_MAP_LEVEL_WHOLE_ZONE only to go closer.
 /// @param mouse    Where the mouse is.
 /// @param notches  How far it was turned, as for wsmod_zoom_step.
-static void zoom_by_step(MapWindow* window, const Point mouse, const float notches) {
+static void zoom_by_step(WSModMapWindow* window, const Point mouse, const float notches) {
     const float whole = whole_zoom(window);
-    const bool was_whole = window->level == LEVEL_WHOLE_ZONE;
+    const bool was_whole = window->level == WSMOD_MAP_LEVEL_WHOLE_ZONE;
     const float zoom = was_whole ? whole : zoom_of(window);
     const bool was_gliding = !was_whole && is_in_view(window) && g_view.is_gliding;
     const float target = wsmod_zoom_step(was_gliding ? g_view.target : zoom, notches, whole);
     const Spot spot = find_spot(window, mouse, zoom);
 
     // The level for it. The interface shows more markers the closer the level is.
-    int32_t level = target >= CLOSEST_LEVEL_ZOOM ? LEVEL_CLOSEST : LEVEL_PANNING;
+    int32_t level = target >= CLOSEST_LEVEL_ZOOM ? WSMOD_MAP_LEVEL_CLOSEST : WSMOD_MAP_LEVEL_PANNING;
     if (level < window->closest_level) {
         level = window->closest_level;
     }
     if (was_whole) {
-        level = LEVEL_PANNING; // the game goes one at a time; the next turn, or the button, finds the other
+        level = WSMOD_MAP_LEVEL_PANNING; // the game goes one at a time; the next turn, or the button, finds the other
     }
     if (level != window->level && !go_to_level(window, &mouse, level)) {
         return;
@@ -489,11 +453,12 @@ static void zoom_by_step(MapWindow* window, const Point mouse, const float notch
 /// @param mouse   Where the mouse is.
 /// @param turn    How far.
 /// @return 0 if it was used.
-static uint64_t turn_wheel_detour(MapWindow* window, const Point* mouse, const int32_t turn) {
+static uint64_t turn_wheel_detour(WSModMapWindow* window, const Point* mouse, const int32_t turn) {
     const bool can_zoom = (window->flags & MOUSE_IS_OVER) != 0 && (window->style & WHEEL_IS_OFF) == 0;
     const bool is_closer = turn >= 0; // as the game takes it
-    const bool leaves_zone = window->level > LEVEL_WHOLE_ZONE || (window->level == LEVEL_WHOLE_ZONE && !is_closer);
-    const bool may_scroll = window->closest_level <= LEVEL_PANNING;
+    const bool leaves_zone = window->level > WSMOD_MAP_LEVEL_WHOLE_ZONE ||
+            (window->level == WSMOD_MAP_LEVEL_WHOLE_ZONE && !is_closer);
+    const bool may_scroll = window->closest_level <= WSMOD_MAP_LEVEL_PANNING;
     if (!can_zoom || leaves_zone || !may_scroll || window->zone == nullptr) {
         return g_real_turn_wheel(window, mouse, turn);
     }
@@ -504,7 +469,7 @@ static uint64_t turn_wheel_detour(MapWindow* window, const Point* mouse, const i
 /// Moves the zoom on by a frame.
 ///
 /// @param window  The window, which is that of g_view.
-static void glide(MapWindow* window) {
+static void glide(WSModMapWindow* window) {
     if (window->is_held != 0) { // the player moves the map now
         g_view.is_gliding = false;
         g_view.ends_whole = false;
@@ -521,7 +486,7 @@ static void glide(MapWindow* window) {
 /// Replacement for FUN_14052a8c0 (see Tick).
 ///
 /// @param window  The window.
-static void tick_detour(MapWindow* window) {
+static void tick_detour(WSModMapWindow* window) {
     if (is_in_view(window) && window->zone != nullptr) {
         if (g_view.is_gliding) {
             glide(window);
@@ -530,7 +495,7 @@ static void tick_detour(MapWindow* window) {
         if (g_view.ends_whole && !g_view.is_gliding && is_over) {
             const Point mouse = g_view.spot.point;
             g_view.ends_whole = false;
-            (void)go_to_level(window, &mouse, LEVEL_WHOLE_ZONE);
+            (void)go_to_level(window, &mouse, WSMOD_MAP_LEVEL_WHOLE_ZONE);
         }
     }
     g_real_tick(window);
@@ -538,9 +503,9 @@ static void tick_detour(MapWindow* window) {
 
 /// Gives a window the zoom of a level that the interface has set.
 ///
-/// @param window  The window, at LEVEL_CLOSEST or LEVEL_PANNING.
+/// @param window  The window, at WSMOD_MAP_LEVEL_CLOSEST or WSMOD_MAP_LEVEL_PANNING.
 /// @param spot    What stays in place.
-static void take_zoom_of_level(MapWindow* window, const Spot spot) {
+static void take_zoom_of_level(WSModMapWindow* window, const Spot spot) {
     const float whole = whole_zoom(window);
     float zoom = zoom_of_level(window->level);
     if (zoom < whole * HARDLY_LARGER) { // as on a 4K screen: the button is to show something for it
@@ -561,9 +526,9 @@ static void take_zoom_of_level(MapWindow* window, const Spot spot) {
 /// @param lua  The Lua state.
 /// @return How many values it gives Lua.
 static uint64_t set_level_detour(void* lua) {
-    MapWindow* const window = g_window_of(lua);
-    const bool shows_zone = window != nullptr && window->zone != nullptr && window->level <= LEVEL_WHOLE_ZONE &&
-            window->area.right > window->area.left && window->area.bottom > window->area.top;
+    WSModMapWindow* const window = g_window_of(lua);
+    const bool shows_zone = window != nullptr && window->zone != nullptr &&
+            window->level <= WSMOD_MAP_LEVEL_WHOLE_ZONE && window->area.right > window->area.left && window->area.bottom > window->area.top;
     if (!shows_zone) {
         if (window == g_view.window) {
             g_view.window = nullptr; // whatever it was zoomed to is over
@@ -572,11 +537,11 @@ static uint64_t set_level_detour(void* lua) {
     }
     const int32_t level_before = window->level;
     const Point middle = {(window->area.left + window->area.right) / 2, (window->area.top + window->area.bottom) / 2};
-    const float zoom_before = level_before == LEVEL_WHOLE_ZONE ? whole_zoom(window) : zoom_of(window);
+    const float zoom_before = level_before == WSMOD_MAP_LEVEL_WHOLE_ZONE ? whole_zoom(window) : zoom_of(window);
     const Spot spot = find_spot(window, middle, zoom_before);
 
     const uint64_t result = g_real_set_level(lua);
-    if (window->level != level_before && window->level <= LEVEL_PANNING) {
+    if (window->level != level_before && window->level <= WSMOD_MAP_LEVEL_PANNING) {
         take_zoom_of_level(window, spot);
     }
     return result;
@@ -588,7 +553,7 @@ static uint64_t set_level_detour(void* lua) {
 /// @param lua  The Lua state.
 /// @return How many values it gives Lua.
 static uint64_t can_zoom_detour(void* lua) {
-    const MapWindow* const window = g_window_of(lua);
+    const WSModMapWindow* const window = g_window_of(lua);
     const uint64_t count = g_real_can_zoom(lua);
     if (window != nullptr && window->zone != nullptr && count == 1) {
         ((LuaState*)lua)->top[-1].boolean = 1;

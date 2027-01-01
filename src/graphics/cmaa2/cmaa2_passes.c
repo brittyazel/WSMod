@@ -335,6 +335,7 @@ static void run_all(ID3D11DeviceContext* context) {
 ///
 /// @param context    The immediate context.
 /// @param brightest  How bright the monitor is, white being 1.
+/// @param steps      How many steps a color has in what the result is drawn into; 0: enough, no grain.
 static void bind_fold(ID3D11DeviceContext* context, const float brightest, const UINT steps) {
     if (brightest != g_brightest || steps != g_steps) {
         WSModFold fold = wsmod_fold_for(brightest);

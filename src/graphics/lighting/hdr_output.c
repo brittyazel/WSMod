@@ -69,6 +69,8 @@ static CopyPicture* g_real_copy_picture;
 
 /// How often the monitor is looked at, in milliseconds.
 static constexpr uint64_t LOOK_INTERVAL_MS = 1000;
+/// And how often whether the game is in front: under Wine asking takes 0.01 ms, too much for every frame.
+static constexpr uint64_t FRONT_INTERVAL_MS = 100;
 /// The pixel shader's one slot of each kind.
 static const WSModD3D11PassSlots SHOW_SLOTS = {.constants = {0, 1}, .textures = {0, 1}};
 
@@ -101,6 +103,7 @@ static WSModHdrLook g_look; ///< How frames are shown now: the swap chain and th
 static bool g_settled; ///< They are.
 static bool g_refused[WSMOD_SHOWN_WAYS]; ///< The ways this swap chain could not be shown.
 static uint64_t g_looked_ms;
+static uint64_t g_front_ms; ///< When g_in_front was asked for.
 static bool g_in_front;
 static DWORD g_thread; ///< The one that renders.
 /// What the game had its swap chain made with: what it copies its frame into has that format.
@@ -277,6 +280,10 @@ static void copy_picture_detour(uint64_t* copier, const uint32_t from, int32_t* 
 /// settings meanwhile.
 static void look_at_display() {
     const uint64_t now_ms = GetTickCount64();
+    if (g_settled && now_ms - g_front_ms < FRONT_INTERVAL_MS) {
+        return;
+    }
+    g_front_ms = now_ms;
     const bool in_front = wsmod_hdr_display_in_front(g_shown.window);
     const bool came_back = in_front && !g_in_front;
     g_in_front = in_front;

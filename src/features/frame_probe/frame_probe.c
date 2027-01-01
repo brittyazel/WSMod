@@ -545,15 +545,20 @@ static void before_copy([[maybe_unused]] ID3D11DeviceContext* context, const WSM
     wsmod_log("frame_probe: %s %s -> %s", what, id_text(resource_id(from), from_id), id_text(resource_id(to), to_id));
 }
 
-/// Numbers the back buffer, which the game may have made anew since the last capture.
+/// Numbers the back buffer, and in HDR the picture the game draws into in its place. The game may have made either anew
+/// since the last capture.
 ///
 /// @param swap_chain  The game's swap chain.
 static void log_back_buffer(IDXGISwapChain* swap_chain) {
+    ID3D11Texture2D* picture = wsmod_d3d11_frame_picture();
     ID3D11Texture2D* back_buffer = nullptr;
     if (SUCCEEDED(IDXGISwapChain_GetBuffer(swap_chain, 0, &WSMOD_IID_ID3D11_TEXTURE2D, (void**)&back_buffer)) &&
         back_buffer) {
         log_texture(back_buffer, "the swap chain's back buffer");
         ID3D11Texture2D_Release(back_buffer);
+    }
+    if (picture && picture != back_buffer) {
+        log_texture(picture, "what the game draws its frame into (HDR)");
     }
 }
 

@@ -1,4 +1,4 @@
-// test_picture_size.c - host unit test of `cmaa2`'s `picture_size`
+// test_picture_size.c - host unit test of `game/picture_size`
 //
 // Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/cmaa2/picture_size.h"
+#include "platform/game/picture_size.h"
 
 /// The screen's at each scale the game offers, on common screens and one whose size does not come out even; and
 /// neither a character's picture nor one of another shape.
@@ -23,14 +23,14 @@ int main() {
         for (size_t k = 0; k < sizeof SCALES / sizeof SCALES[0]; k++) {
             const float across = (float)width * SCALES[k];
             const float down = (float)height * SCALES[k];
-            CHECK(wsmod_cmaa2_is_screens((uint32_t)across, (uint32_t)down, width, height));
-            CHECK(wsmod_cmaa2_is_screens((uint32_t)(across + 0.5f), (uint32_t)(down + 0.5f), width, height));
+            CHECK(wsmod_picture_is_screens((uint32_t)across, (uint32_t)down, width, height));
+            CHECK(wsmod_picture_is_screens((uint32_t)(across + 0.5f), (uint32_t)(down + 0.5f), width, height));
         }
-        CHECK(!wsmod_cmaa2_is_screens(64, 64, width, height) && !wsmod_cmaa2_is_screens(52, 52, width, height));
-        CHECK(!wsmod_cmaa2_is_screens(1024, 1024, width, height));
-        CHECK(!wsmod_cmaa2_is_screens(width, height / 2, width, height));
-        CHECK(!wsmod_cmaa2_is_screens(0, 0, width, height));
+        CHECK(!wsmod_picture_is_screens(64, 64, width, height) && !wsmod_picture_is_screens(52, 52, width, height));
+        CHECK(!wsmod_picture_is_screens(1024, 1024, width, height));
+        CHECK(!wsmod_picture_is_screens(width, height / 2, width, height));
+        CHECK(!wsmod_picture_is_screens(0, 0, width, height));
     }
-    CHECK(!wsmod_cmaa2_is_screens(1920, 1080, 0, 0)); // before the first frame was shown
+    CHECK(!wsmod_picture_is_screens(1920, 1080, 0, 0)); // before the first frame was shown
     return check_report();
 }

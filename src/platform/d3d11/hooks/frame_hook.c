@@ -38,6 +38,7 @@ static constexpr uint8_t SHOW_FRAME_BYTES[] = {
 static ShowFrame show_frame_detour;
 static ShowFrame* g_real_show_frame;
 static bool g_tried; ///< Hooking it was.
+static ID3D11Texture2D* g_picture; ///< What the frame being shown was drawn into.
 
 /// Replacement for FUN_14029e260 (see ShowFrame): tells each listener's before_present, then shows the frame.
 ///
@@ -45,6 +46,7 @@ static bool g_tried; ///< Hooking it was.
 static void show_frame_detour(uint8_t* window) {
     IDXGISwapChain* swap_chain;
     memcpy(&swap_chain, window + WSMOD_WINDOW_SWAP_CHAIN, sizeof swap_chain);
+    memcpy(&g_picture, window + WSMOD_WINDOW_PICTURE, sizeof g_picture);
     for (size_t i = 0; swap_chain && i < wsmod_d3d11_hook_state.count; i++) {
         const WSModD3D11Listener* listener = wsmod_d3d11_hook_state.listeners[i];
         if (listener->before_present) {
@@ -52,6 +54,11 @@ static void show_frame_detour(uint8_t* window) {
         }
     }
     g_real_show_frame(window);
+}
+
+/// As the window's object has it.
+ID3D11Texture2D* wsmod_d3d11_frame_picture() {
+    return g_picture;
 }
 
 /// Checks its bytes first.

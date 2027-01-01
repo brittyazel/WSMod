@@ -43,7 +43,7 @@ static IDXGISwapChain4Vtbl g_chain_methods;
 static Thing g_device = {.methods = &g_device_methods};
 static Thing g_context = {.methods = &g_context_methods};
 static Thing g_chain = {.methods = &g_chain_methods, .references = 1};
-static Thing g_things[256];
+static Thing g_things[1024];
 static size_t g_thing_count;
 
 // the swap chain
@@ -63,6 +63,7 @@ static WSModHdrDisplay g_monitor = {
     };
 static int g_asked; ///< How often Windows itself was to be asked.
 static bool g_in_front = true;
+static int g_front_asked; ///< How often that was.
 
 static bool g_no_room; ///< The picture cannot be made.
 static WSModHdrLook g_look; ///< What was written for the monitor last.
@@ -86,6 +87,7 @@ alignas(8) static uint8_t g_window[0x100];
 /// @param format  A texture's.
 /// @return It, with a reference.
 static Thing* make(const DXGI_FORMAT format) {
+    CHECK(g_thing_count < sizeof g_things / sizeof g_things[0]);
     Thing* thing = &g_things[g_thing_count];
     g_thing_count++;
     thing->methods = &g_thing_methods;
@@ -260,6 +262,7 @@ WSModHdrDisplay wsmod_hdr_display_of([[maybe_unused]] HWND window, const WSModHd
 }
 
 bool wsmod_hdr_display_in_front([[maybe_unused]] HWND window) {
+    g_front_asked++;
     return g_in_front;
 }
 
@@ -379,6 +382,17 @@ static float show(const WSModLightingOptions* options, const bool off) {
     return wsmod_hdr_output_brightest();
 }
 
+/// The player leaves the game, for the system's settings say, and comes back. Both are looked for now and then only.
+///
+/// @param options  The settings.
+static void leave_and_return(const WSModLightingOptions* options) {
+    g_in_front = false;
+    Sleep(130);
+    (void)show(options, false);
+    g_in_front = true;
+    Sleep(130);
+}
+
 /// The game draws into a float picture of ours, and the swap chain has 10 bits; but not in exclusive full screen, nor
 /// when there is no room: then all is the game's.
 static void test_taken_over() {
@@ -461,9 +475,7 @@ static void test_switch() {
     Sleep(1100);
     CHECK(show(&options, false) == 1.0f && g_asked == 0); // not each time the monitor is looked at
     g_monitor.windows = WSMOD_HDR_SWITCH_ON;
-    g_in_front = false;
-    (void)show(&options, false);
-    g_in_front = true;
+    leave_and_return(&options);
     CHECK(show(&options, false) > 1.5f && g_asked == 1);
     g_monitor.hdr = false; // DXVK without its setting
     remake(640);
@@ -482,12 +494,15 @@ static void test_white() {
     remake(640);
     g_asked = 0;
     CHECK(fabsf(show(&options, false) - 2.0f) < 0.001f && g_look.white_nits == 240.0f && g_asked == 1);
+    g_front_asked = 0;
+    for (int i = 0; i < 50; i++) {
+        (void)show(&options, false);
+    }
+    CHECK(g_front_asked < 10); // not in every frame
     g_monitor.white_nits = 160.0f;
     Sleep(1100); // the monitor is looked at again
     CHECK(fabsf(show(&options, false) - 2.0f) < 0.001f && g_asked == 1);
-    g_in_front = false;
-    (void)show(&options, false);
-    g_in_front = true;
+    leave_and_return(&options);
     CHECK(fabsf(show(&options, false) - 3.0f) < 0.001f && g_asked == 2);
     g_monitor.hdr = false;
     Sleep(1100);
@@ -519,9 +534,7 @@ static void test_changes() {
             (void)show(&options, false);
             CHECK(g_look.way == from);
             set_monitor(to);
-            g_in_front = false; // the player leaves the game for the system's settings, and comes back
-            (void)show(&options, false);
-            g_in_front = true;
+            leave_and_return(&options);
             (void)show(&options, false);
             CHECK(g_look.way == to);
             CHECK(show(&options, true) == 1.0f && g_look.way == WSMOD_SHOWN_SDR);

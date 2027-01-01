@@ -212,6 +212,12 @@ void wsmod_d3d11_draw_indexed_instanced(ID3D11DeviceContext* context, UINT count
 /// @return The draw: which call, and its arguments. Only meaningful during those callbacks.
 const WSModD3D11Draw* wsmod_d3d11_current_draw();
 
+/// Call from a listener's before_present to learn what the game drew the frame into: the swap chain's buffer, or in HDR
+/// a picture of `lighting`'s.
+///
+/// @return It, without a reference; nullptr if there is none.
+[[nodiscard]] ID3D11Texture2D* wsmod_d3d11_frame_picture();
+
 /// The game's OMSetRenderTargets, without the hook: before_set_targets is not called for it, so a feature can bind a
 /// target of its own in the middle of one of the game's passes without the listeners taking it for the game's. Works on
 /// a deferred context given to wsmod_d3d11_watch_deferred too.

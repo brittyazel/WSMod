@@ -6,6 +6,7 @@
 #include "wide_map.h"
 
 #include "../../platform/game/image.h"
+#include "../../platform/game/map_window_layout.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 
@@ -29,33 +30,12 @@ static constexpr uint8_t SIZE_BYTES[] = {
         0xbe, 0xf0, 0x04, 0x00, 0x00, 0x02,
     };
 
-static constexpr int32_t CLOSEST_ZOOM = 1; ///< CodeEnumDisplayMode.SuperPanning
-static constexpr int32_t CLOSEST_ZOOM_SCALE = 2; ///< How much larger the game draws the map there.
-
-/// A rectangle in pixels.
-typedef struct {
-    int32_t left;
-    int32_t top;
-    int32_t right;
-    int32_t bottom;
-} Rectangle;
-
-/// What is used of the game's ZoneMapWindow.
-typedef struct {
-    uint8_t unused_0[0x2cc];
-    Rectangle area; ///< The window's own.
-    uint8_t unused_1[0x4f0 - 0x2dc];
-    int32_t zoom; ///< CodeEnumDisplayMode
-} MapWindow;
-
-static_assert(offsetof(MapWindow, area) == 0x2cc && offsetof(MapWindow, zoom) == 0x4f0);
-
 /// FUN_14052b440: works out where in its window the map is drawn.
 ///
 /// @param window  The window.
 /// @param place   Receives the rectangle: the window's own on an axis where the map is larger.
 /// @return `place`.
-typedef Rectangle* FindPlace(const MapWindow* window, Rectangle* place);
+typedef WSModMapRectangle* FindPlace(const WSModMapWindow* window, WSModMapRectangle* place);
 
 static FindPlace find_place_detour;
 static FindPlace* g_real_find_place;
@@ -72,7 +52,7 @@ static void widen(const int32_t window_start, const int32_t window_end, int32_t*
     if (unzoomed_size >= window_size) {
         return; // it fills the window as it is
     }
-    const int32_t map_size = unzoomed_size * CLOSEST_ZOOM_SCALE;
+    const int32_t map_size = unzoomed_size * WSMOD_MAP_CLOSEST_SCALE;
     if (map_size >= window_size) {
         *start = window_start;
         *end = window_end;
@@ -87,9 +67,9 @@ static void widen(const int32_t window_start, const int32_t window_end, int32_t*
 /// @param window  The window.
 /// @param place   Receives the rectangle.
 /// @return `place`.
-static Rectangle* find_place_detour(const MapWindow* window, Rectangle* place) {
-    Rectangle* const result = g_real_find_place(window, place);
-    if (window->zoom == CLOSEST_ZOOM) {
+static WSModMapRectangle* find_place_detour(const WSModMapWindow* window, WSModMapRectangle* place) {
+    WSModMapRectangle* const result = g_real_find_place(window, place);
+    if (window->level == WSMOD_MAP_LEVEL_CLOSEST) {
         widen(window->area.left, window->area.right, &place->left, &place->right);
         widen(window->area.top, window->area.bottom, &place->top, &place->bottom);
     }

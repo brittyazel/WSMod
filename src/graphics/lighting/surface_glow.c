@@ -11,17 +11,19 @@
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
 #include "../../platform/game/lighting_shaders.h"
+#include "../../platform/game/picture_size.h"
 #include "../../platform/log.h"
 
 static constexpr GUID SUN_GUID = {
         .Data1 = 0x7c1e5a90, .Data2 = 0x3b42, .Data3 = 0x4d17, .Data4 = {0x9a, 0x0e, 0x55, 0x21, 0xc8, 0x6f, 0x13, 0xbe}
     };
 static constexpr UINT GLOW_SLOT = 12;
-static constexpr UINT LEAST_WIDTH = 1000; // not a portrait's
 
 static WSModD3D11MarkCache g_cache;
 static WSModFileSwitch g_view;
 static bool g_view_known;
+static UINT g_screen_width; ///< Of the last frame shown.
+static UINT g_screen_height;
 static bool g_wanted; ///< The next copy is of use.
 static bool g_taken; ///< It is, of this frame.
 static bool g_cleared; ///< The surfaces were, at the end of the last: there are no old ones.
@@ -39,7 +41,7 @@ void wsmod_surface_glow_shader_made(const void* bytecode, const SIZE_T size, ID3
     }
 }
 
-/// The first of each frame.
+/// The first of each frame that is the world's: a portrait's is not.
 void wsmod_surface_glow_drawn(ID3D11DeviceContext* context) {
     uint32_t is_sun;
     if (g_taken || !g_wanted || g_failed || !wsmod_d3d11_mark_drawn(&g_cache, context, &SUN_GUID, &is_sun, sizeof is_sun)) {
@@ -49,7 +51,7 @@ void wsmod_surface_glow_drawn(ID3D11DeviceContext* context) {
     ID3D11DeviceContext_PSGetShaderResources(context, 0, 1, &surfaces);
     D3D11_TEXTURE2D_DESC desc;
     ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)surfaces, &desc);
-    if (texture && desc.Width >= LEAST_WIDTH) {
+    if (texture && wsmod_picture_is_screens(desc.Width, desc.Height, g_screen_width, g_screen_height)) {
         if (!wsmod_d3d11_view_is_of((ID3D11View*)g_surfaces, texture)) {
             WSMOD_RELEASE_CLEAR(g_surfaces);
             WSMOD_RELEASE_CLEAR(g_copy_view);
@@ -87,7 +89,10 @@ WSModGlowUse wsmod_surface_glow_bind(ID3D11DeviceContext* context) {
 }
 
 /// Looks for the switch too.
-void wsmod_surface_glow_frame_end(ID3D11DeviceContext* context, const bool wanted) {
+void wsmod_surface_glow_frame_end(ID3D11DeviceContext* context, const UINT screen_width, const UINT screen_height,
+                                  const bool wanted) {
+    g_screen_width = screen_width;
+    g_screen_height = screen_height;
     if (!g_view_known) {
         g_view_known = true;
         (void)wsmod_file_switch_init(&g_view, "wsmod\\glow_view");

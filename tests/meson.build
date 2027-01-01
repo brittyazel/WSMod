@@ -106,8 +106,6 @@ host_tests = [
      files(src / 'graphics/cmaa2/fold.c')],
     ['cmaa2/fxaa_shaders', 'graphics/cmaa2/test_fxaa_shaders.c',
      files(src / 'graphics/cmaa2/fxaa_shaders.c')],
-    ['cmaa2/picture_size', 'graphics/cmaa2/test_picture_size.c',
-     files(src / 'graphics/cmaa2/picture_size.c')],
     ['cmaa2/view_motion', 'graphics/cmaa2/test_view_motion.c',
      files(src / 'graphics/cmaa2/view_motion.c')],
     ['parallel_draws/building', 'performance/parallel_draws/test_building.c',
@@ -142,6 +140,7 @@ host_tests = [
      files(src / 'platform/game/lighting_shaders.c', src / 'utils/dxbc.c')],
     ['game/loading_screen', 'platform/game/test_loading_screen.c', files(src / 'platform/game/loading_screen.c')],
     ['game/character_list', 'platform/game/test_character_list.c', files(src / 'platform/game/character_list.c')],
+    ['game/picture_size', 'platform/game/test_picture_size.c', files(src / 'platform/game/picture_size.c')],
     ['game/world', 'platform/game/test_world.c', files(src / 'platform/game/world.c')],
     ['sender_tracer/options', 'features/sender_tracer/test_options.c',
      files(src / 'features/sender_tracer/options.c')],
@@ -251,7 +250,8 @@ host_tests = [
            src / 'platform/game/sky_things.c')],
     ['lighting/hdr_look', 'graphics/lighting/test_hdr_look.c',
      files(src / 'graphics/lighting/hdr_look.c')],
-    ['shaders', 'graphics/shaders/test_shaders.c', files('support/shader_run.c')],
+    ['shaders', 'graphics/shaders/test_shaders.c',
+     files('support/shader_run.c', src / 'graphics/lighting/options.c', src / 'graphics/lighting/hdr_look.c')],
     ['lighting/options', 'graphics/lighting/test_options.c',
      files(src / 'graphics/lighting/options.c')],
     ['handover', 'utils/test_handover.c',
@@ -630,7 +630,7 @@ test_cmaa2_passes = executable(
 test_surface_glow = executable(
     'test_surface_glow', 'wine/surface_glow/test_surface_glow.c', 'support/check.c', 'support/stand_in_log.c',
     'support/stand_in_switch.c',
-    files(src / 'graphics/lighting/surface_glow.c'),
+    files(src / 'graphics/lighting/surface_glow.c', src / 'platform/game/picture_size.c'),
     include_directories : test_inc,
     build_by_default : false
 )

@@ -22,6 +22,7 @@ typedef struct {
     const void* methods;
     int references;
     UINT width;
+    UINT height;
 } Thing;
 
 static ID3D11DeviceVtbl g_device_methods;
@@ -29,13 +30,14 @@ static ID3D11DeviceContextVtbl g_context_methods;
 static ID3D11ShaderResourceViewVtbl g_thing_methods;
 static Thing g_device = {.methods = &g_device_methods, .references = 1000};
 static Thing g_context = {.methods = &g_context_methods};
-static Thing g_surfaces = {.methods = &g_thing_methods, .references = 1, .width = 3440};
-static Thing g_portrait = {.methods = &g_thing_methods, .references = 1, .width = 64};
-static Thing g_ours = {.methods = &g_thing_methods, .width = 3440};
+static Thing g_surfaces = {.methods = &g_thing_methods, .references = 1, .width = 3440, .height = 1440};
+static Thing g_portrait = {.methods = &g_thing_methods, .references = 1, .width = 64, .height = 64};
+static Thing g_ours = {.methods = &g_thing_methods, .width = 3440, .height = 1440};
 
 static Thing* g_read = &g_surfaces; ///< What the draw has for its surfaces.
 static bool g_sun = true; ///< The draw's shader lights by the sun.
 static bool g_no_room;
+static UINT g_screen[2] = {3440, 1440};
 static int g_copies;
 static int g_clears;
 static const Thing* g_bound; ///< In the copy's slot.
@@ -139,6 +141,7 @@ ID3D11Texture2D* wsmod_d3d11_view_texture(ID3D11View* view, D3D11_TEXTURE2D_DESC
     Thing* thing = (Thing*)view;
     memset(desc, 0, sizeof *desc);
     desc->Width = thing->width;
+    desc->Height = thing->height;
     thing->references++;
     return (ID3D11Texture2D*)thing;
 }
@@ -166,7 +169,7 @@ static WSModGlowUse frame(const bool wanted) {
         wsmod_surface_glow_unbind(context);
         CHECK(!g_bound);
     }
-    wsmod_surface_glow_frame_end(context, wanted);
+    wsmod_surface_glow_frame_end(context, g_screen[0], g_screen[1], wanted);
     return use;
 }
 
@@ -200,6 +203,14 @@ int main() {
     CHECK(frame(true) == WSMOD_GLOW_NONE && g_copies == 2);
     g_read = &g_surfaces;
     CHECK(frame(true) == WSMOD_GLOW_RAISED && g_copies == 3);
+    // a small window, and the world drawn in half as many pixels each way: it is the world all the same
+    g_surfaces.width = 960;
+    g_surfaces.height = 540;
+    CHECK(frame(true) == WSMOD_GLOW_NONE && g_copies == 3); // that is no size of this screen's
+    g_screen[0] = 1920;
+    g_screen[1] = 1080;
+    (void)frame(true);
+    CHECK(frame(true) == WSMOD_GLOW_RAISED && g_copies == 4);
     // off and on again: as at first
     CHECK(frame(false) == WSMOD_GLOW_RAISED);
     const int clears = g_clears;

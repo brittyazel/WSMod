@@ -20,6 +20,7 @@
 #include "graphics/lighting/hdr_shaders.h"
 #include "graphics/lighting/hdr_sizes.h"
 #include "graphics/lighting/lighting_shaders.h"
+#include "graphics/lighting/options.h"
 #include "graphics/lod/lod_shaders.h"
 #include "graphics/ssao/ssao_shaders.h"
 #pragma GCC diagnostic pop
@@ -499,6 +500,186 @@ static void test_nits() {
     CHECK(nits_in_scrgb(0.0f, 203.0f, 1.2167f) == 0.0f);
 }
 
+// the last color pass over many lights and colors: without HDR the picture is the game's own range, as it was before
+// there was HDR, and with it what is brighter is shown brighter
+
+static float g_glare[4]; ///< What the bloom adds.
+/// The game's constants: gamma, saturation, contrast, and so on.
+static const float WORLD[12] = {1.1f, 1.15f, 1.08f, 1.05f, 1.0f, 1.0f, 1.0f, 1.0f, 0.5f, 0.5f, 0.5f, 0.9f};
+/// The same without contrast, which takes dark colors below 0, where the game shows them as if they were above.
+static const float PLAIN_WORLD[12] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.5f, 0.5f, 0.5f, 1.0f};
+static const float EYE[3] = {0.2125f, 0.7154f, 0.0721f}; ///< The game's weights.
+
+/// The bloom.
+static void glare([[maybe_unused]] const float at[3], [[maybe_unused]] const bool pixel, float out[4]) {
+    memcpy(out, g_glare, sizeof g_glare);
+}
+
+/// A table that grades colors: a power, each channel its own.
+static void grading(const float at[3], [[maybe_unused]] const bool pixel, float out[4]) {
+    for (size_t i = 0; i < 3; i++) {
+        out[i] = powf(fmaxf((at[i] - 0.03125f) / 0.9375f, 0.0f), 1.05f);
+    }
+}
+
+/// A number from 0 to 1, the next of a fixed row of them.
+///
+/// @param state  Where in the row; changed.
+/// @return It.
+static float next_number(uint32_t* state) {
+    *state = *state * 1664525u + 1013904223u;
+    return (float)(*state >> 8) / 16777216.0f;
+}
+
+/// What the last color pass makes of g_light and g_glare.
+///
+/// @param world      The game's constants.
+/// @param constants  What the feature gives it.
+/// @param graded     With the table.
+/// @param out        Receives the pixel.
+static void last_pass(const float world[12], const WSModLightingConstants* constants, const bool graded, float out[4]) {
+    ShaderRunSetup setup = {
+            .buffers = {[0] = world, [12] = (const float*)constants}, .buffer_rows = {[0] = 3, [12] = 3},
+            .textures = {[0] = light_picture, [1] = glare, [2] = grading, [12] = surfaces_picture},
+            .sizes[12] = {8.0f, 8.0f},
+        };
+    const float uv[2] = {0.3f, 0.3f};
+    ShaderRunResult result;
+    if (graded) {
+        put_in(&setup, lighting_world_graded_ps, sizeof lighting_world_graded_ps, 0, uv, 2);
+        RUN(lighting_world_graded_ps, &setup, &result);
+    }
+    else {
+        put_in(&setup, lighting_world_ps, sizeof lighting_world_ps, 0, uv, 2);
+        RUN(lighting_world_ps, &setup, &result);
+    }
+    memcpy(out, result.out[0], 4 * sizeof *out);
+}
+
+/// What it was before there was HDR (0.4.1), worked out here. Against that version's own shaders it was the same for
+/// 40,000 pixels (2027-01-01).
+///
+/// @param keep_hue  How much of its hue a color past white keeps.
+/// @param graded    With the table.
+/// @param out       Receives the color.
+static void as_before_hdr(const float keep_hue, const bool graded, float out[3]) {
+    float color[3];
+    float luminance = 0.0f;
+    for (size_t i = 0; i < 3; i++) {
+        color[i] = powf(fmaxf(g_light[i], 0.0f), WORLD[11]) + g_glare[i];
+        luminance += color[i] * EYE[i];
+    }
+    for (size_t i = 0; i < 3; i++) {
+        const float gray = luminance * WORLD[4 + i];
+        const float saturated = (color[i] - gray) * WORLD[1] + gray;
+        color[i] = ((saturated - WORLD[8 + i]) * WORLD[2] + WORLD[8 + i]) * WORLD[3];
+    }
+    const float most = fmaxf(color[0], fmaxf(color[1], color[2]));
+    const float way = fminf(fmaxf((most - 2.0f) / 6.0f, 0.0f), 1.0f);
+    const float whitened = way * way * (3.0f - 2.0f * way);
+    for (size_t i = 0; i < 3; i++) {
+        const float as_one = color[i] / fmaxf(most, 1.0f);
+        const float hue_kept = as_one + (1.0f - as_one) * whitened;
+        const float cut_off = fminf(color[i], 1.0f);
+        float within = cut_off + (hue_kept - cut_off) * keep_hue;
+        if (graded) {
+            within = powf(fmaxf(within, 0.0f), 1.05f);
+        }
+        out[i] = fminf(powf(fabsf(within), WORLD[0]), 1.0f);
+    }
+}
+
+/// The feature's values, as they are without any setting.
+///
+/// @return They.
+static WSModLightingOptions usual_options() {
+    WSModIni ini;
+    char error[160];
+    WSModLightingOptions options = {};
+    CHECK(wsmod_ini_parse("[lighting]\n", &ini, error, sizeof error));
+    const WSModIniSection section = {.ini = &ini, .name = "lighting"};
+    CHECK(wsmod_lighting_options_read(&section, &options, error, sizeof error));
+    wsmod_ini_free(&ini);
+    return options;
+}
+
+/// Without HDR none of what it does is in the picture, whatever glows.
+static void test_same_without_hdr() {
+    const WSModLightingOptions options = usual_options();
+    const WSModLightingConstants constants = wsmod_lighting_constants(&options, false, 1.0f, 1.0f);
+    uint32_t state = 1;
+    g_everywhere = true;
+    for (int i = 0; i < 4000; i++) {
+        const float bright = powf(10.0f, next_number(&state) * 3.0f - 2.0f); // .01 to 10
+        for (size_t k = 0; k < 3; k++) {
+            g_light[k] = next_number(&state) * bright - (i % 7 == 0 ? 0.05f : 0.0f); // light draws can go below 0
+            g_glare[k] = next_number(&state) * 0.3f;
+        }
+        g_mark = next_number(&state);
+        const bool graded = i % 2 == 1;
+        float now[4];
+        float before_hdr[3];
+        last_pass(WORLD, &constants, graded, now);
+        as_before_hdr(constants.keep_hue, graded, before_hdr);
+        for (size_t k = 0; k < 3; k++) {
+            CHECK(near(now[k], before_hdr[k], 1e-4f));
+        }
+    }
+    g_everywhere = false;
+    memset(g_glare, 0, sizeof g_glare);
+}
+
+static float g_color[3]; ///< The picture's color, all over.
+
+/// It.
+static void color_picture([[maybe_unused]] const float at[3], [[maybe_unused]] const bool pixel, float out[4]) {
+    memcpy(out, g_color, sizeof g_color);
+    out[3] = 1.0f;
+}
+
+/// Light that rises is shown brighter and brighter, to the eye, from the last color pass to the monitor, and never past
+/// the monitor's most: in many colors, of things that glow and not, on monitors with much room past white and little.
+static void test_light_rises() {
+    static const float MONITORS[][2] = {{203.0f, 450.0f}, {203.0f, 1000.0f}, {300.0f, 450.0f}, {203.0f, 230.0f}};
+    const WSModLightingOptions options = usual_options();
+    uint32_t state = 7;
+    g_everywhere = true;
+    for (size_t monitor = 0; monitor < sizeof MONITORS / sizeof MONITORS[0]; monitor++) {
+        const WSModHdrDisplay display = {
+                .hdr = true, .windows = WSMOD_HDR_SWITCH_ON, .white_nits = MONITORS[monitor][0],
+                .peak_nits = MONITORS[monitor][1],
+            };
+        const WSModHdrLook look = wsmod_hdr_look(&display, &options);
+        const WSModLightingConstants constants = wsmod_lighting_constants(&options, false, 1.0f, look.room + 1.0f);
+        for (int hue = 0; hue < 16; hue++) {
+            const float color[3] = {next_number(&state), next_number(&state), next_number(&state)};
+            g_mark = hue % 2 == 0 ? 0.0f : 1.0f;
+            float last = 0.0f;
+            for (float bright = 0.02f; bright < 16.0f; bright *= 1.06f) {
+                for (size_t k = 0; k < 3; k++) {
+                    g_light[k] = color[k] * bright;
+                }
+                float drawn[4];
+                last_pass(PLAIN_WORLD, &constants, false, drawn);
+                memcpy(g_color, drawn, sizeof g_color);
+                const ShaderRunSetup setup = {
+                        .buffers[0] = (const float*)&look, .buffer_rows[0] = 1, .textures[0] = color_picture,
+                        .sizes[0] = {4.0f, 4.0f},
+                    };
+                ShaderRunResult result;
+                RUN(hdr_show_ps, &setup, &result);
+                const float* shown = result.out[0];
+                const float to_the_eye = shown[0] * EYE[0] + shown[1] * EYE[1] + shown[2] * EYE[2];
+                CHECK(to_the_eye >= last * 0.9999f);
+                CHECK(fmaxf(shown[0], fmaxf(shown[1], shown[2])) * 80.0f <= MONITORS[monitor][1] * 1.001f);
+                last = to_the_eye;
+            }
+            CHECK(last > 0.0f);
+        }
+    }
+    g_everywhere = false;
+}
+
 /// Runs every test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -511,5 +692,7 @@ int main() {
     test_packed_glow();
     test_thin_lines();
     test_nits();
+    test_same_without_hdr();
+    test_light_rises();
     return check_report();
 }

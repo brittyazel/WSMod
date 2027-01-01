@@ -115,6 +115,7 @@ static constexpr uint32_t SHOW_FRAME_RVA = 0x29e260;
 static int g_shown;
 static int g_told_present;
 static IDXGISwapChain* g_told_chain;
+static const ID3D11Texture2D* g_told_picture; // what the frame was drawn into
 static int g_shown_when_told; // frames shown before the listener was told of the last
 
 /// The game's function that shows a frame.
@@ -457,6 +458,7 @@ static void told_texture([[maybe_unused]] ID3D11Device* device, const D3D11_TEXT
 static void told_present(IDXGISwapChain* swap_chain) {
     g_told_present++;
     g_told_chain = swap_chain;
+    g_told_picture = wsmod_d3d11_frame_picture();
     g_shown_when_told = g_shown;
 }
 
@@ -769,6 +771,8 @@ static void test_recorded_draws() {
 static void show(const void* swap_chain) {
     static uint8_t window[0x100];
     memcpy(window + 0x58, &swap_chain, sizeof swap_chain);
+    const void* picture = &g_shown;
+    memcpy(window + 0x68, &picture, sizeof picture);
     void (*volatile function)(uint8_t*) = show_frame; // so the compiler cannot call past the hook
     function(window);
 }
@@ -780,6 +784,7 @@ static void test_frames() {
     show(&g_shader_object);
     CHECK(g_told_present == 1 && g_told_chain == (IDXGISwapChain*)&g_shader_object);
     CHECK(g_shown_when_told == shown && g_shown == shown + 1);
+    CHECK((const void*)g_told_picture == (const void*)&g_shown);
     show(nullptr);
     CHECK(g_told_present == 1 && g_shown == shown + 2);
 }

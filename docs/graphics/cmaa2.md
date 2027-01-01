@@ -20,7 +20,7 @@ at 75% of the screen's size, smooths that, and enlarges it at the end.
 
 The game has 24 FXAA shaders. The 18 that smooth a picture are told by their checksums (`fxaa_shaders`) and noted as the
 game makes them. A draw with one of them is taken if it draws a whole picture and that is the screen's: of its shape,
-and from about half of its size on (`picture_size`). The small pictures stay the game's.
+and from about half of its size on (`game/picture_size`). The small pictures stay the game's.
 
 Right before that draw:
 
@@ -139,7 +139,6 @@ It has no settings.
 |---|---|
 | `cmaa2` | finds the game's FXAA draw and takes it |
 | `fxaa_shaders` | which of the game's shaders are FXAA |
-| `picture_size` | which pictures are the screen's |
 | `cmaa2_passes`, `cmaa2.hlsl` | CMAA2's shaders and buffers, and showing the result |
 | `fold`, `fold.hlsl` | the picture folded into 8 bits for the monitor, and what lies between their steps |
 | `last_frame`, `last_frame.hlsl` | mixing in the last frame |
@@ -147,6 +146,6 @@ It has no settings.
 
 ## Tests
 
-`fxaa_shaders`, `picture_size`, `view_motion`, and `fold` have host tests. `tests/wine/cmaa2_passes` checks what each step reads
+`fxaa_shaders`, `view_motion`, and `fold` have host tests. `tests/wine/cmaa2_passes` checks what each step reads
 and writes, and that nothing is read and written at once; `tests/wine/last_frame` checks which frame is read and which
 is drawn into. Both stand in for Direct3D: what the shaders make of a picture has no automated test.

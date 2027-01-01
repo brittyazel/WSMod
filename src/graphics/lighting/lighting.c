@@ -186,7 +186,10 @@ static void before_present(IDXGISwapChain* swap_chain) {
     wsmod_sky_things_age();
     if (g_context) {
         const bool halos = light_is_ours() && g_in_use.halo_percent > 100;
-        wsmod_surface_glow_frame_end(g_context, halos || wsmod_hdr_output_brightest() > 1.0f);
+        DXGI_SWAP_CHAIN_DESC desc = {}; // else: no size is the screen's
+        (void)IDXGISwapChain_GetDesc(swap_chain, &desc);
+        wsmod_surface_glow_frame_end(g_context, desc.BufferDesc.Width, desc.BufferDesc.Height,
+                                     halos || wsmod_hdr_output_brightest() > 1.0f);
     }
     if (g_options.hdr) {
         (void)wsmod_file_switch_follow(&g_hdr_switch, GetTickCount64(),

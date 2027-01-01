@@ -8,7 +8,6 @@
 #include "cmaa2_passes.h"
 #include "fxaa_shaders.h"
 #include "last_frame.h"
-#include "picture_size.h"
 #include "view_motion.h"
 
 #include "../../platform/com.h"
@@ -17,6 +16,7 @@
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
 #include "../../platform/game/picture_range.h"
+#include "../../platform/game/picture_size.h"
 #include "../../platform/game/render_stage.h"
 #include "../../platform/game/world.h"
 #include "../../platform/log.h"
@@ -61,7 +61,7 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
     }
 }
 
-/// The picture the game's FXAA draw reads, if it is the screen's (picture_size) and as large as what is drawn into.
+/// The picture the game's FXAA draw reads, if it is the screen's (game/picture_size) and as large as what is drawn into.
 ///
 /// @param context  The immediate context.
 /// @param size     Receives its width and height.
@@ -79,7 +79,7 @@ static ID3D11ShaderResourceView* screens_picture(ID3D11DeviceContext* context, U
     const bool eight_bits = into.Format == DXGI_FORMAT_R8G8B8A8_UNORM || into.Format == DXGI_FORMAT_B8G8R8A8_UNORM;
     *steps = eight_bits ? 255 : 0;
     WSMOD_RELEASE(target);
-    if (!wsmod_cmaa2_is_screens(size[0], size[1], g_screen_width, g_screen_height) || size[0] != into.Width ||
+    if (!wsmod_picture_is_screens(size[0], size[1], g_screen_width, g_screen_height) || size[0] != into.Width ||
         size[1] != into.Height) {
         WSMOD_RELEASE_CLEAR(picture);
     }
@@ -96,7 +96,7 @@ static void world_lit() {
     ID3D11DeviceContext_OMGetRenderTargets(g_context, 0, nullptr, &target);
     D3D11_TEXTURE2D_DESC desc;
     ID3D11Texture2D* depth = wsmod_d3d11_view_texture((ID3D11View*)target, &desc);
-    if (depth && wsmod_cmaa2_is_screens(desc.Width, desc.Height, g_screen_width, g_screen_height)) {
+    if (depth && wsmod_picture_is_screens(desc.Width, desc.Height, g_screen_width, g_screen_height)) {
         if (!wsmod_d3d11_view_is_of((ID3D11View*)g_depth, depth)) {
             WSMOD_RELEASE_CLEAR(g_depth);
             const D3D11_SHADER_RESOURCE_VIEW_DESC view = {

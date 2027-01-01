@@ -131,7 +131,7 @@ With `hdr = yes` the finished frame can go past white too (`hdr_output`):
   clouds keep their shading), or, if the monitor is not in HDR, as it is. The monitor is
   looked at once a second (`hdr_display`), so HDR can be turned on and off, and the window moved, while the game runs.
   How bright the system's white is, which `auto` needs, and whether HDR is on in Windows are asked only when they may be
-  something else, as when the player comes back to the game: Windows goes through its monitors for it. It is asked
+  something else, as when the player comes back to the game (looked for ten times a second): Windows goes through its monitors for it. It is asked
   because DXVK does not know: with `dxgi.enableHDR` it says of every monitor that it is in HDR.
 - **Three ways to show it**, and all else is shared: the picture, the light, how it is held below the brightest, and the
   draw.
