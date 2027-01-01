@@ -27,7 +27,7 @@ extern const char* const WSMOD_LIGHTING_KEYS[];
 /// How the light looks, and the settings read from the [lighting] section.
 typedef struct {
     uint32_t sun_from_sky_percent; ///< How much of the sky's sunward light the sun gets instead.
-    uint32_t moon_saturation_percent; ///< How much of its color the moonlight keeps.
+    uint32_t night_dark_percent; ///< How far a night's sky is dimmed; 0: it is as bright as in the game.
     uint32_t sky_brightness_percent; ///< How bright a bright sky is behind its clouds; 100: as in the game.
     uint32_t sky_haze_percent; ///< How much of the sky the haze over it hides at least.
     uint32_t keep_hue_percent; ///< How much of its hue a color past white keeps.

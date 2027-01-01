@@ -391,7 +391,7 @@ static void test_room_glow() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     const WSModLightBalance balance = {
-            .sun_from_sky = 0.5f, .moon_saturation = 0.1f,
+            .sun_from_sky = 0.5f, .night_dark = 1.0f,
             .room_to_shade = 0.5f, .sky_haze = 0.3f,
             .ground_most = 1.3f, .lamp_most = 1.25f, .lamp_least = 0.25f, .lamp_reach = 1.0f,
         };
@@ -463,10 +463,10 @@ int main() {
     fill(g_outdoors, 0.1f, 0.0f); // blue light as weak as a night's: in a sky of one mood it stays as it is
     g_outdoors[SUN + 2] = 0.5f;
     CHECK(lit_as_is(g_outdoors) && wsmod_world_skies_night() == 0.0f);
-    give_day(); // in one with a day and a night it is a moon's, and loses some of its color
+    give_day(); // in one with a day and a night it is a moon's, as dark and as blue as the game has it
     g_day = 0.0f;
     (void)sun_red(3);
-    CHECK(!lit_as_is(g_outdoors) && g_scene_light[SUN] > 0.1f); // where all that is drawn finds it
+    CHECK(lit_as_is(g_outdoors) && wsmod_world_skies_night() == 1.0f);
     const float floor = 0.4f * 1.75f;
     const float dimmed = (floor + 0.1f * 0.92f) / 2.0f; // the room is, half way to the shade: there is more room for it
     CHECK(fabsf(lamp_inside(g_world) - (1.3f - dimmed)) < 1e-3f);

@@ -168,7 +168,7 @@ static void test_left_alone() {
         before[i] = -before[i];
     }
     memcpy(block, before, sizeof block);
-    const WSModLightBalance source_only = {.sun_from_sky = 1, .moon_saturation = 1};
+    const WSModLightBalance source_only = {.sun_from_sky = 1};
     wsmod_balance_sun(block, &source_only, 1.0f, 0.0f, nullptr);
     CHECK(memcmp(block, before, sizeof block) == 0);
 }
@@ -279,13 +279,13 @@ static void test_daylight() {
     dim(block, 0.6f); // an evening
     const float before = wsmod_daylight(block);
     CHECK(before > 0.1f && before < 0.9f);
-    const WSModLightBalance balance = {.sun_from_sky = 0.75f, .moon_saturation = 1};
+    const WSModLightBalance balance = {.sun_from_sky = 0.75f};
     wsmod_balance_sun(block, &balance, 1.0f, 0.0f, nullptr); // at dusk the sky is dimmed too
     CHECK(same(wsmod_daylight(block), before));
 }
 
-/// At night the sun gets nothing from the sky, and the moonlight loses the share of its color asked for, not its
-/// brightness.
+/// At night the sun gets nothing from the sky, and the moonlight and its highlights keep their color: they are as blue as the
+/// game has them.
 static void test_night() {
     float before[WSMOD_SUN_BLOCK_FLOATS];
     fill(before);
@@ -294,23 +294,16 @@ static void test_night() {
     before[0x25] = 0.17f;
     before[0x26] = 0.63f;
     before[0x28] = 0.4f; // its highlights, less blue
-    before[0x29] = 0.42f;
     before[0x2a] = 0.48f;
     CHECK(wsmod_daylight(before) == 0.0f);
     float block[WSMOD_SUN_BLOCK_FLOATS];
     memcpy(block, before, sizeof block);
-    const WSModLightBalance as_it_is = {.sun_from_sky = 1, .moon_saturation = 1};
-    wsmod_balance_sun(block, &as_it_is, wsmod_daylight(block), 1.0f - wsmod_daylight(block), nullptr);
-    CHECK(memcmp(block, before, sizeof block) == 0);
-    const WSModLightBalance half = {.sun_from_sky = 1, .moon_saturation = 0.5f};
-    wsmod_balance_sun(block, &half, wsmod_daylight(block), 1.0f - wsmod_daylight(block), nullptr);
-    const float gray = 0.2125f * 0.06f + 0.7154f * 0.17f + 0.0721f * 0.63f;
-    CHECK(same(block[0x24], (0.06f + gray) / 2) && same(block[0x25], (0.17f + gray) / 2) &&
-        same(block[0x26], (0.63f + gray) / 2));
-    const float highlight_gray = 0.2125f * 0.4f + 0.7154f * 0.42f + 0.0721f * 0.48f; // they lose the same share
-    CHECK(same(block[0x28], (0.4f + highlight_gray) / 2) && same(block[0x29], (0.42f + highlight_gray) / 2) &&
-        same(block[0x2a], (0.48f + highlight_gray) / 2));
-    CHECK(memcmp(block, before, 0x24 * sizeof *block) == 0);
+    const WSModLightBalance all = {.sun_from_sky = 1, .night_dark = 1};
+    wsmod_balance_sun(block, &all, 0.0f, 1.0f, nullptr);
+    CHECK(memcmp(&block[0x24], &before[0x24], (WSMOD_SUN_BLOCK_FLOATS - 0x24) * sizeof *block) == 0);
+    for (size_t i = 0; i < 9; i++) {
+        CHECK(same(block[i] * before[12], before[i] * block[12])); // the sky's colors are dimmed alike
+    }
 }
 
 /// The same light in a place that is always dark, which has no night, is left as it is.
@@ -320,40 +313,14 @@ static void test_always_dark() {
     dim(before, 0.4f);
     before[0x24] = 0.06f;
     before[0x26] = 0.3f; // blue as a moon
-    const WSModLightBalance gray = {.sun_from_sky = 1, .moon_saturation = 0};
+    const WSModLightBalance all = {.sun_from_sky = 1, .night_dark = 1};
     float block[WSMOD_SUN_BLOCK_FLOATS];
     memcpy(block, before, sizeof block);
     CHECK(wsmod_daylight(before) == 0.0f);
-    wsmod_balance_sun(block, &gray, 0.0f, 0.0f, nullptr);
+    wsmod_balance_sun(block, &all, 0.0f, 0.0f, nullptr);
     CHECK(memcmp(block, before, sizeof block) == 0);
-    wsmod_balance_sun(block, &gray, 0.0f, 1.0f, nullptr);
-    CHECK(block[0] < 0.9f * before[0] && block[0x26] < 0.2f);
-}
-
-/// As dim a sun that is not blue keeps its color: orange, golden, green, and white; one a little blue loses a little.
-static void test_dim_sun() {
-    static const float suns[][3] = {
-            {0.62f, 0.34f, 0.13f}, {0.35f, 0.27f, 0.08f}, {0.12f, 0.21f, 0.03f},
-            {0.2f, 0.2f, 0.2f}, {0.0f, 0.0f, 0.0f}
-        };
-    const WSModLightBalance gray = {.moon_saturation = 0};
-    float block[WSMOD_SUN_BLOCK_FLOATS];
-    for (size_t i = 0; i < sizeof suns / sizeof suns[0]; i++) {
-        fill(block);
-        dim(block, 0.05f);
-        memcpy(&block[0x24], suns[i], sizeof suns[i]);
-        CHECK(wsmod_daylight(block) < 0.2f);
-        wsmod_balance_sun(block, &gray, wsmod_daylight(block), 1.0f - wsmod_daylight(block), nullptr);
-        CHECK(memcmp(&block[0x24], suns[i], sizeof suns[i]) == 0);
-    }
-    fill(block);
-    dim(block, 0.05f);
-    block[0x24] = 0.17f;
-    block[0x25] = 0.17f;
-    block[0x26] = 0.2f; // 15% bluer: half a moon
-    const float luminance = 0.17f + 0.0721f * 0.03f;
-    wsmod_balance_sun(block, &gray, wsmod_daylight(block), 1.0f - wsmod_daylight(block), nullptr);
-    CHECK(same(block[0x26], (0.2f + luminance) / 2));
+    wsmod_balance_sun(block, &all, 0.0f, 1.0f, nullptr);
+    CHECK(block[0] < 0.9f * before[0]);
 }
 
 /// The haze over the sky hides by day at least as much as asked for, a thicker one of the game's stays, nothing is
@@ -419,7 +386,9 @@ static void test_room() {
 /// by day nothing changes, and between them some.
 static void test_dark_night() {
     static const float up[3] = {0.0f, 1.0f, 0.0f};
-    const WSModLightBalance no_more = {.moon_saturation = 1.0f};
+    const WSModLightBalance no_more = {.night_dark = 1.0f};
+    const WSModLightBalance half_way = {.night_dark = 0.5f};
+    const WSModLightBalance not_dimmed = {};
     static const float strengths[5] = {0.1f, 0.24f, 0.31f, 0.57f, 3.0f}; // two dark nights, two bright ones, and day
     for (size_t i = 0; i < 5; i++) {
         float before[WSMOD_SUN_BLOCK_FLOATS] = {};
@@ -448,6 +417,13 @@ static void test_dark_night() {
             CHECK(fabsf(kept - fmaxf(by_the_light, least)) < 0.001f);
             CHECK(same(block[0x24 + color], before[0x24 + color]));
         }
+        const float all_the_way = wsmod_sky_light(block, 0, up) / wsmod_sky_light(before, 0, up);
+        memcpy(block, before, sizeof block);
+        wsmod_balance_sun(block, &half_way, day, 1.0f - day, nullptr);
+        CHECK(same(wsmod_sky_light(block, 0, up) / wsmod_sky_light(before, 0, up), (1.0f + all_the_way) / 2));
+        memcpy(block, before, sizeof block);
+        wsmod_balance_sun(block, &not_dimmed, day, 1.0f - day, nullptr);
+        CHECK(memcmp(block, before, sizeof block) == 0);
     }
 }
 
@@ -466,7 +442,6 @@ int main() {
     test_daylight();
     test_night();
     test_always_dark();
-    test_dim_sun();
     test_sky_haze();
     test_room();
     test_dark_night();

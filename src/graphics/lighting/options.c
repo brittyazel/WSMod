@@ -24,7 +24,7 @@ typedef struct {
 #define FIELD(name) #name, offsetof(WSModLightingOptions, name)
 static const LookValue LOOK[] = {
         {FIELD(sun_from_sky_percent), 0, 100, 50},
-        {FIELD(moon_saturation_percent), 0, 100, 10},
+        {FIELD(night_dark_percent), 0, 100, 100},
         {FIELD(sky_brightness_percent), 50, 100, 85},
         {FIELD(sky_haze_percent), 0, 100, 30},
         {FIELD(keep_hue_percent), 0, 100, 20},
@@ -161,7 +161,7 @@ void wsmod_lighting_options_say(const WSModLightingOptions* options, char* text,
 WSModLightBalance wsmod_lighting_balance(const WSModLightingOptions* options) {
     const WSModLightBalance balance = {
             .sun_from_sky = (float)options->sun_from_sky_percent / 100.0f,
-            .moon_saturation = (float)options->moon_saturation_percent / 100.0f,
+            .night_dark = (float)options->night_dark_percent / 100.0f,
             .sky_haze = (float)options->sky_haze_percent / 100.0f,
             .room_to_shade = (float)options->room_to_shade_percent / 100.0f,
             .ground_most = (float)options->ground_most_percent / 100.0f,

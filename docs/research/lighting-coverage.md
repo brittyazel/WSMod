@@ -27,7 +27,7 @@ bends what it reflects. WSMod does not touch it.
 |---|---|
 | The sky's light, nine numbers a color | `lighting` shares it out anew, for see-through things too since 2027-01-01 (3) |
 | The sun's color and way | the same; `skybox` moves it |
-| The color of its highlights | kept; grayed with the moon's |
+| The color of its highlights | kept |
 | How far its shadows are lifted | read: above a half it is indoors |
 | **The clouds' shadow** (2) | kept in the detailed world, and the same in the far one since 2027-01-01 |
 | The sky's picture, for reflections | kept; drawn every 100 ms |
@@ -62,8 +62,8 @@ Worked out from the sky files for level ground, in the 98 skies that have a day 
 | Sunlit ground at noon | the same in every zone | yes |
 | Shade at noon | 9% darker in the middle zone, 18% at most in nine of ten | yes |
 | Open ground at night | 8% darker in the middle zone, 32% in one of ten | yes |
-| **Shade at night** | 14% darker in the middle zone, 47% in one of ten (Deradune: 0.61 to 0.37) | yes |
-| **The color of the night** | its strength 0.67 to 0.50; the moonlight alone keeps a tenth of its blue | yes, chosen in Celestion |
+| **Shade at night** | 14% darker in the middle zone, 47% in one of ten (Deradune: 0.61 to 0.37) | yes, looked at again in Wilderrun and kept |
+| The color of the night | the same since 2027-01-01; before that moonlight kept a tenth of its blue | yes |
 | **The suns in the sky** | four times as bright | yes |
 | A bright sky | 15% darker | yes |
 | Rooms brighter than the shade outdoors | half way down to it | yes |

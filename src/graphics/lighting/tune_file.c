@@ -27,7 +27,7 @@ bool wsmod_lighting_tune(const uint64_t now_ms, const WSModLightingOptions* sett
         return false;
     }
     *options = read;
-    char values[512];
+    char values[1024];
     wsmod_lighting_options_say(&read, values, sizeof values);
     wsmod_log("lighting: tuned: %s", values);
     return true;

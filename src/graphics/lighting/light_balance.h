@@ -33,7 +33,7 @@
 /// How the light is shared out.
 typedef struct {
     float sun_from_sky; ///< The share of the sky's sunward light that the sun gets, 0 to 1.
-    float moon_saturation; ///< How much of its color the moonlight keeps, 0 (gray) to 1.
+    float night_dark; ///< How much of the way a night's sky is dimmed as far as it can be, 0 (as in the game) to 1.
     float sky_haze; ///< How much of the sky the haze over it hides by day at least, 0 to 1.
     float room_to_shade; ///< How far a room brighter than the shade outdoors comes down to that, 0 to 1.
     float ground_most; ///< The most light a lamp may bring the ground to, with what is on it already: 1 for white.
@@ -66,10 +66,9 @@ constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 [[nodiscard]] float wsmod_daylight(const float block[WSMOD_SUN_BLOCK_FLOATS]);
 
 /// Call to share a scene's light out anew. The darker it is the less the sun gets, nothing in the dark. At night the
-/// sky is dimmed, and the light is the moon's, a strong blue that made leaves a flat one, so it loses some of its
-/// color. Only blue light does: some suns are golden or orange or green at that hour too. Its highlights go with it. A
-/// place that is always dark has no night, and is not dimmed. Where shadows are lifted (indoors, where the game's "sun"
-/// is a light from straight above that nothing casts a shadow in) nothing is changed.
+/// sky is dimmed, all its colors alike: the night is as blue as the game has it. A place that is always dark has no
+/// night, and is not dimmed. Where shadows are lifted (indoors, where the game's "sun" is a light from straight above
+/// that nothing casts a shadow in) nothing is changed.
 ///
 /// @param block    A copy of the block; changed.
 /// @param balance  How.

@@ -44,7 +44,7 @@ static void test_options() {
 static void test_look() {
     static const char* const sections[] = {
             "",
-            "sun_from_sky_percent = 0\nroom_to_shade_percent = 900\nmoon_saturation_percent = 80\nsky_haze_percent = 40\n"
+            "sun_from_sky_percent = 0\nroom_to_shade_percent = 900\nsky_haze_percent = 40\n"
             "sky_brightness_percent = 60\nlamp_most_percent = 300\nlamp_least_percent = 0\n"
             "lamp_reach_percent = 125\nkeep_hue_percent = 60\nbloom_limit_percent = 300\n",
         };
@@ -53,7 +53,7 @@ static void test_look() {
         WSModLightingOptions options;
         CHECK(read_options("lighting", sections[i], read_lighting, &options, err, sizeof err));
         CHECK(options.sun_from_sky_percent == 50 &&
-            options.moon_saturation_percent == 10 && options.sky_haze_percent == 30 &&
+            options.night_dark_percent == 100 && options.sky_haze_percent == 30 &&
             options.sky_brightness_percent == 85 && options.room_to_shade_percent == 50 &&
             options.ground_most_percent == 100 && options.sun_shine_percent == 400 &&
             options.keep_hue_percent == 20 && options.room_glow_start_percent == 100 &&
@@ -71,7 +71,7 @@ static void test_lights() {
     CHECK(tune_rejects("room_glow_start_percent = 401\n", "room_glow_start_percent"));
     CHECK(tune_rejects("lamp_most_percent = 401\n", "lamp_most_percent"));
     CHECK(tune_rejects("sky_brightness_percent = 49\n", "sky_brightness_percent"));
-    CHECK(tune_rejects("moon_saturation_percent = 101\n", "moon_saturation_percent"));
+    CHECK(tune_rejects("night_dark_percent = 101\n", "night_dark_percent"));
     CHECK(tune_rejects("sky_haze_percent = 101\n", "sky_haze_percent"));
     CHECK(tune_rejects("lamp_least_percent = 401\n", "lamp_least_percent"));
     CHECK(tune_rejects("lamp_reach_percent = 99\n", "lamp_reach_percent"));
@@ -85,7 +85,7 @@ static void test_lights() {
     CHECK(tune_rejects("debug_tune = yes\n", "debug_tune"));
     static const char all[] =
         "sun_from_sky_percent = 0\nlamp_most_percent = 300\nlamp_least_percent = 0\n"
-        "moon_saturation_percent = 80\nsky_haze_percent = 40\nsky_brightness_percent = 60\n"
+        "sky_haze_percent = 40\nsky_brightness_percent = 60\n"
         "lamp_reach_percent = 125\nbloom_limit_percent = 300\nroom_to_shade_percent = 40\n"
         "ground_most_percent = 110\nsun_shine_percent = 250\nkeep_hue_percent = 40\n"
         "room_glow_start_percent = 35\nhdr_expand_percent = 250\nhdr_expand_from_percent = 70\n";
@@ -97,14 +97,14 @@ static void test_lights() {
     CHECK(balance.sun_from_sky == 0.0f && balance.lamp_reach == 1.25f &&
         balance.lamp_most == 3.0f && balance.room_to_shade == 0.4f && balance.ground_most == 1.1f &&
         balance.lamp_least == 0.0f &&
-        balance.sky_haze == 0.4f && balance.moon_saturation == 0.8f &&
+        balance.sky_haze == 0.4f &&
         wsmod_lighting_constants(&options, false, 1.0f, 1.0f).sky_brightness == 0.6f &&
         wsmod_lighting_constants(&options, false, 1.0f, 1.0f).keep_hue == 0.4f);
     const WSModSkiesLook skies = wsmod_lighting_skies(&options);
     CHECK(skies.sun_shine == 2.5f && skies.room_glow == 0.35f);
     char said[512];
     wsmod_lighting_options_say(&options, said, sizeof said);
-    CHECK(strcmp(said, "sun_from_sky_percent 0, moon_saturation_percent 80, sky_brightness_percent 60, "
+    CHECK(strcmp(said, "sun_from_sky_percent 0, night_dark_percent 0, sky_brightness_percent 60, "
         "sky_haze_percent 40, keep_hue_percent 40, sun_shine_percent 250, room_to_shade_percent 40, "
         "room_glow_start_percent 35, ground_most_percent 110, lamp_most_percent 300, lamp_least_percent 0, "
         "lamp_reach_percent 125, bloom_limit_percent 300, halo_percent 0, hdr_paper_white_nits 0, hdr_peak_nits 0, "

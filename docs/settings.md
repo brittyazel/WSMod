@@ -170,9 +170,9 @@ Light that comes from somewhere. In the game most of the light comes from the wh
 shadow is hardly darker than the ground around it. This gives the sun some of that light back, so that shadows are
 darker than what the sun shines on, and lamps are stronger in the dark and weaker on bright ground.
 
-Half of the sunlight in the sky's light goes to the sun by day (none at night), and moonlight keeps a tenth of its
-strong blue (a dim sun of another color keeps it). Where the night sky's own light is bright, about half of it goes,
-so that shadows in the moonlight are dark; a zone whose nights are dark already keeps it.
+Half of the sunlight in the sky's light goes to the sun by day (none at night). Where the night sky's own light is
+bright, about half of it goes, so that shadows in the moonlight are dark; a zone whose nights are dark already keeps
+it. The night is as blue as in the game.
 
 A lamp outdoors is as strong as the ground can take without losing its detail, between 25% and 125% of the game's
 strength, and reaches 15% further; inside the same goes for the light on the room's floor, but no lamp there is made
