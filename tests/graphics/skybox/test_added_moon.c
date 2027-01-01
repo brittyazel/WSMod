@@ -64,6 +64,7 @@ const uint8_t* wsmod_sky_file(const uint8_t* sky) {
 alignas(64) static const wchar_t SUN[64] = L"Art\\Sky\\Celestial\\Sky_Celestial_StandardSun_White.m3";
 alignas(64) static const wchar_t MIST[64] = L"Art\\Sky\\SkyBox\\Whitevale\\Sky_Whitevale_Mist_000.m3";
 alignas(64) static const wchar_t HAZE[64] = L"Art\\Sky\\SkyBox\\Algoroc\\Sky_Algoroc_Haze_000.m3";
+alignas(64) static const wchar_t CLOUDS[64] = L"Art\\Sky\\SkyBox\\Galeras\\Sky_Galeras_CloudCover_000.m3";
 alignas(64) static const wchar_t MOON[64] = L"Art\\Sky\\SkyBox\\Algoroc\\SKY_Algoroc_Moon_000.m3";
 
 static const uint32_t TIMES[2] = {0, 12 * 3600};
@@ -160,12 +161,9 @@ int main() {
     CHECK(models[3].key_count == 1 && models[3].times[0] == 0 && models[3].keys[0].alpha == 0.0f);
     CHECK(models[3].keys[0].color[2] > 0.0f);
 
-    // no other: one with a moon, one of another zone, one without a sun, one of one mood, one that is no sky's file
+    // no other: one with a moon, one without a sun, one of one mood, one that is no sky's file
     const wchar_t* const with_moon[] = {SUN, MIST, MOON};
     make(1, with_moon, 3, 3, DAY);
-    CHECK(!gets_moon(1));
-    const wchar_t* const algoroc[] = {SUN, HAZE};
-    make(1, algoroc, 2, 2, DAY);
     CHECK(!gets_moon(1));
     const wchar_t* const no_sun[] = {MIST, HAZE};
     make(1, no_sun, 2, 2, DAY);
@@ -178,6 +176,15 @@ int main() {
     g_result = -1;
     CHECK(!gets_moon(1));
     g_result = 0;
+
+    // nor one whose clouds are drawn before the moon; one whose clouds come after it does
+    const wchar_t* const cloudy[] = {SUN, CLOUDS};
+    make(1, cloudy, 2, 2, DAY);
+    g_listed[1][1].layer = 385;
+    CHECK(!gets_moon(1));
+    g_listed[1][1].layer = 386;
+    CHECK(gets_moon(1));
+    end(1);
 
     // a list as long as there is room for, and one that is longer
     make(1, whitevale, 3, 63, DAY);

@@ -5,7 +5,7 @@
 // at its end, as the file is unpacked, is one of the sky's own from then on. It is listed as clear at every hour, as the
 // moons are that the game never shows, and sky_places shows it by night as it does those.
 //
-// So far only Whitevale's skies are given one.
+// Five of them stay without: their clouds or canopy are drawn before the moon is, which would stand in front of them.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

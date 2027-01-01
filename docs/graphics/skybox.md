@@ -61,10 +61,11 @@ puts each thing in its place. What a model is comes from its file's name (`game/
   nebulas come once the last light is gone.
 - **Moons that are never shown.** 12 skies, Wilderrun's among them, have a moon that is clear at every hour. At night
   the light came from where nothing was to be seen, so there the moon is shown.
-- **Skies without a moon.** 26 skies have none in their file. Whitevale's are given one (`added_moon`): as the game
-  unpacks a sky's file, the moon is put at the end of its list of models, and the game loads and gives it back as its
-  own. It is the model and color of the one sky of Whitevale that has a moon, near the gate to Arcterra. It is listed as
-  clear at every hour, so it is shown at night as the moons above are, and not at all while `skybox` is off.
+- **Skies without a moon.** 26 skies have none in their file: Whitevale's, parts of Ellevar, most of Dreadmoor, and some
+  single places. 21 of them are given one (`added_moon`): as the game unpacks a sky's file, the moon is put at the end of
+  its list of models, and the game loads and gives it back as its own. It is the model and color of the one sky of
+  Whitevale that has a moon, near the gate to Arcterra. It is listed as clear at every hour, so it is shown at night as
+  the moons above are, and not at all while `skybox` is off.
 
 Some skies are left alone: one without a sun, as in a cave, and one that is the same at midnight as at noon
 (`game/sky_day`), as 241 of the 336 skies with a sun that zones use are.
@@ -95,8 +96,9 @@ While one does, and the game draws shadows, the shadow map is turned to it and t
 
 ## What it does not do
 
-- 21 of the skies that go around still have no moon: one small part of Whitevale, parts of Ellevar, most of Dreadmoor,
-  and some single places. Their light at night comes from where one would be.
+- 5 of the skies that go around have no moon: Ellevar's storm and its rain, Walatiki Temple at Shade's Eve, a part of
+  Wilderrun, and one of the Isle of Time. Their clouds or canopy are drawn before the moon is, so it would stand in front
+  of them.
 - The pink haze of some skies hides the sun and the moon. That is how they were made.
 - Nothing is told to the server.
 
@@ -114,7 +116,7 @@ most 32.
 | `orbit` | the circles, and what follows from them: directions, angles, and matrices |
 | `sky_orbits` | which skies go around, and turning their light |
 | `sky_places` | where each thing goes, how solid it is, and its layer: one table with a row for each kind |
-| `added_moon` | the moon that Whitevale's skies are given |
+| `added_moon` | the moon that skies without one are given |
 | `sky_file` | how a sky's file lists its models |
 | `sun_disc` | where the disc is on a sun's model |
 | `model_matrices` | the models that get a matrix of ours |

@@ -50,8 +50,8 @@ static const uint32_t MOON_TIMES[1] = {0};
 static const WSModSkyFileKey MOON_KEYS[1] = {
         {.angles = {15.0f, 53.0f}, .color = {0.44f, 0.69f, 0.74f}, .alpha = 0.0f},
     };
-/// What the names of the models have that only Whitevale's skies are made of.
-#define WHITEVALE "sky_whitevale_"
+/// What the names of models have that cover a sky. (Whitevale's swirl and its clouds at the horizon do not.)
+static const char* const COVERS[] = {"cloudcover", "_clouds_", "canopy"};
 
 /// The game's fullest sky has 48 models. The list of one that had more than there is room for stays as it is.
 static constexpr uint32_t MOST_LISTED = 64;
@@ -66,7 +66,24 @@ typedef struct {
 static List g_lists[MOST_SKIES];
 static SRWLOCK g_lock = SRWLOCK_INIT; ///< Over g_lists: which thread gives a sky back is not known.
 
-/// Whether a sky goes around, is one of Whitevale's, and has no moon.
+/// Whether a model covers the sky, but is drawn before the moon: that would stand in front of it.
+///
+/// @param model  The model, as its file lists it.
+/// @param name   Its name, in lower case.
+/// @return True if so.
+static bool covers_behind_moon(const WSModSkyFileModel* model, const char* name) {
+    if (model->layer >= WSMOD_SKY_FILE_MOON_LAYER) {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof COVERS / sizeof COVERS[0]; i++) {
+        if (strstr(name, COVERS[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Whether a sky goes around, has no moon, and can be given one.
 ///
 /// @param file    Its file, unpacked.
 /// @param models  The models it lists.
@@ -74,20 +91,18 @@ static SRWLOCK g_lock = SRWLOCK_INIT; ///< Over g_lists: which thread gives a sk
 /// @return True if so.
 static bool lacks_moon(const uint8_t* file, const WSModSkyFileModel* models, const uint32_t count) {
     bool sun = false;
-    bool whitevale = false;
     for (uint32_t i = 0; i < count; i++) {
         char name[WSMOD_MODEL_NAME_SIZE];
         if (!wsmod_game_name_at((uint64_t)(uintptr_t)models[i].path, name)) {
             return false;
         }
         const WSModSkyKind kind = wsmod_sky_kind(name);
-        if (kind == WSMOD_SKY_THING_MOON) {
+        if (kind == WSMOD_SKY_THING_MOON || covers_behind_moon(&models[i], name)) {
             return false;
         }
         sun = sun || kind == WSMOD_SKY_THING_SUN;
-        whitevale = whitevale || strstr(name, WHITEVALE) != nullptr;
     }
-    return sun && whitevale && wsmod_sky_has_day(file);
+    return sun && wsmod_sky_has_day(file);
 }
 
 /// Finds a list that is nobody's, or the one a file at this place had: that is gone if another is being unpacked there.
