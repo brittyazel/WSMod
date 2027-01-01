@@ -18,10 +18,14 @@
 /// How large a texture is, as it is read.
 static constexpr size_t TEXTURE_BYTES = (size_t)WSMOD_MODEL_TEXTURE_SIDE * WSMOD_MODEL_TEXTURE_SIDE * 4;
 
+/// What every byte is of one that cannot be read: plain gray.
+static constexpr uint8_t GRAY = 128;
+
 /// A texture as it was read.
 typedef struct {
     uint16_t name[WSMOD_MODEL_NAME_MAX];
     uint8_t* pixels; ///< nullptr: there is nothing here.
+    bool readable; ///< It could be read; else the pixels are gray.
     uint32_t used; ///< When it last was.
     bool reading; ///< A thread is at it: only that one touches the pixels.
 } Kept;
@@ -65,7 +69,7 @@ static Kept* find_room() {
 }
 
 /// Kept, or read in place of another.
-uint8_t* wsmod_kept_texture(const uint16_t* name, const uint8_t otherwise) {
+uint8_t* wsmod_kept_texture(const uint16_t* name, bool* read) {
     uint8_t* pixels = malloc(TEXTURE_BYTES);
     if (!pixels) {
         return nullptr;
@@ -86,9 +90,9 @@ uint8_t* wsmod_kept_texture(const uint16_t* name, const uint8_t otherwise) {
         wcsncpy((wchar_t*)kept->name, (const wchar_t*)name, WSMOD_MODEL_NAME_MAX - 1);
         kept->reading = true;
         ReleaseSRWLockExclusive(&g_lock);
-        memset(kept->pixels, otherwise, TEXTURE_BYTES);
+        memset(kept->pixels, GRAY, TEXTURE_BYTES);
         const WSModGameFile file = wsmod_game_file_open(name);
-        (void)wsmod_picture_file_read(&file, WSMOD_MODEL_TEXTURE_SIDE, kept->pixels); // else it stays that
+        kept->readable = wsmod_picture_file_read(&file, WSMOD_MODEL_TEXTURE_SIDE, kept->pixels); // else it stays gray
         wsmod_game_file_close(&file);
         AcquireSRWLockExclusive(&g_lock);
         kept->reading = false;
@@ -97,6 +101,7 @@ uint8_t* wsmod_kept_texture(const uint16_t* name, const uint8_t otherwise) {
     g_reads++;
     kept->used = g_reads;
     memcpy(pixels, kept->pixels, TEXTURE_BYTES);
+    *read = kept->readable;
     ReleaseSRWLockExclusive(&g_lock);
     return pixels;
 }

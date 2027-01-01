@@ -7,6 +7,7 @@
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/lighting_draw.h"
 #include "../../platform/d3d11/marks.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
@@ -41,7 +42,8 @@ void wsmod_surface_glow_shader_made(const void* bytecode, const SIZE_T size, ID3
     }
 }
 
-/// The first of each frame that is the world's: a portrait's is not.
+/// The first of each frame that is the world's. A portrait's is not: one can be lit on the world's own pictures right
+/// before it, in a small corner of them.
 void wsmod_surface_glow_drawn(ID3D11DeviceContext* context) {
     if (g_taken || !g_wanted || g_failed) {
         return;
@@ -54,7 +56,8 @@ void wsmod_surface_glow_drawn(ID3D11DeviceContext* context) {
     ID3D11DeviceContext_PSGetShaderResources(context, 0, 1, &surfaces);
     D3D11_TEXTURE2D_DESC desc;
     ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)surfaces, &desc);
-    if (texture && wsmod_picture_is_screens(desc.Width, desc.Height, g_screen_width, g_screen_height)) {
+    if (texture && wsmod_picture_is_screens(desc.Width, desc.Height, g_screen_width, g_screen_height) &&
+        wsmod_lighting_draw_covers(context, desc.Width, desc.Height)) {
         if (!wsmod_d3d11_view_is_of((ID3D11View*)g_surfaces, texture)) {
             WSMOD_RELEASE_CLEAR(g_surfaces);
             WSMOD_RELEASE_CLEAR(g_copy_view);

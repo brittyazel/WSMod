@@ -13,9 +13,9 @@
 // did not get.
 //
 // Not in a group unless the setting says so, as loot that is free for all goes to who is first. Not while the bags
-// have fewer empty places than there are items around: the key takes them all, and the server sends what does not fit
-// by mail. Cash and pieces for quests need no place. Loot that needs a roll or is given out by a master is not
-// offered by the game until that is settled.
+// have fewer empty places than there are items around (in an instance, anywhere in it): the key takes them all, and
+// the server sends what does not fit by mail. Cash and pieces for quests need no place. Loot that needs a roll or is
+// given out by a master is not offered by the game until that is settled.
 //
 // Off by default: it plays a small part of the game for the player.
 //

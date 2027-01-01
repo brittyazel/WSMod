@@ -95,15 +95,45 @@ static void free_textures(WSModModelKind* kind) {
     }
 }
 
-/// What a texture that cannot be read is taken for: plain gray.
-static constexpr uint8_t GRAY = 128;
+/// Reads the texture of a layer. If it cannot be read it is gray, and what it would say of the glow is not known: then
+/// nothing glows.
+///
+/// @param layer  The layer; its glow is set to 0 then.
+/// @return Its pixels; nullptr if it has no texture, or there is no memory for them.
+static uint8_t* read_texture(WSModModelLayer* layer) {
+    if (layer->file[0] == 0) {
+        return nullptr;
+    }
+    bool read = false;
+    uint8_t* pixels = wsmod_kept_texture(layer->file, &read);
+    if (!read && (layer->glow_from == WSMOD_GLOW_ALPHA || layer->glow_from == WSMOD_GLOW_NOT_ALPHA)) {
+        layer->glow = 0.0f;
+    }
+    return pixels;
+}
+
+/// Reads the second texture of a layer, if that says how much of it glows.
+///
+/// @param layer  The layer.
+/// @return Its pixels; nullptr, with which nothing glows, if it has none or it cannot be read.
+static uint8_t* read_glow_texture(const WSModModelLayer* layer) {
+    if (!(layer->glow > 0.0f) || layer->glow_from < WSMOD_GLOW_BLUE) {
+        return nullptr;
+    }
+    bool read = false;
+    uint8_t* pixels = wsmod_kept_texture(layer->glow_file, &read);
+    if (!read) {
+        free(pixels);
+        return nullptr;
+    }
+    return pixels;
+}
 
 /// What simple shapes were made of is not needed any more.
 bool wsmod_model_kind_make(WSModModelKind* kind, const WSModForm form) {
     for (size_t part = 0; part < kind->shape.part_count; part++) {
         for (size_t i = 0; i < WSMOD_MODEL_LAYERS; i++) {
-            const uint16_t* texture = kind->shape.parts[part].layers[i].file;
-            kind->textures[part][i] = texture[0] != 0 ? wsmod_kept_texture(texture, GRAY) : nullptr;
+            kind->textures[part][i] = read_texture(&kind->shape.parts[part].layers[i]);
         }
     }
     const WSModFormRoom* room = &WSMOD_FORM_ROOMS[form];
@@ -112,11 +142,7 @@ bool wsmod_model_kind_make(WSModModelKind* kind, const WSModForm form) {
     }
     for (size_t part = 0; part < kind->shape.part_count; part++) {
         for (size_t i = 0; i < WSMOD_MODEL_LAYERS; i++) {
-            const WSModModelLayer* layer = &kind->shape.parts[part].layers[i];
-            const bool another = layer->glow > 0.0f && layer->glow_from >= WSMOD_GLOW_BLUE;
-            // one that cannot be read says that nothing glows
-            const bool is_rest = layer->glow_from == WSMOD_GLOW_NOT_BLUE || layer->glow_from == WSMOD_GLOW_NOT_RED;
-            kind->glows[part][i] = another ? wsmod_kept_texture(layer->glow_file, is_rest ? 255 : 0) : nullptr;
+            kind->glows[part][i] = read_glow_texture(&kind->shape.parts[part].layers[i]);
         }
     }
     kind->simple = malloc(room->slots * sizeof *kind->simple);

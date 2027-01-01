@@ -11,6 +11,7 @@
 #include "support/stand_in_switch.h"
 #include "graphics/lighting/surface_glow.h"
 #include "platform/d3d11/hooks.h"
+#include "platform/d3d11/lighting_draw.h"
 #include "platform/d3d11/marks.h"
 #include "platform/d3d11/textures.h"
 #include "platform/game/lighting_shaders.h"
@@ -37,6 +38,7 @@ static Thing g_ours = {.methods = &g_thing_methods, .width = 3440, .height = 144
 static Thing* g_read = &g_surfaces; ///< What the draw has for its surfaces.
 static bool g_sun = true; ///< The draw's shader lights by the sun.
 static bool g_no_room;
+static int g_in_corner; ///< So many of the next draws go to a corner of the picture.
 static UINT g_screen[2] = {3440, 1440};
 static int g_copies;
 static int g_clears;
@@ -137,6 +139,15 @@ HRESULT wsmod_d3d11_create_texture_2d([[maybe_unused]] ID3D11Device* device,
     return S_OK;
 }
 
+bool wsmod_lighting_draw_covers([[maybe_unused]] ID3D11DeviceContext* context, const UINT width, const UINT height) {
+    CHECK(width == g_read->width && height == g_read->height);
+    if (g_in_corner > 0) {
+        g_in_corner--;
+        return false;
+    }
+    return true;
+}
+
 ID3D11Texture2D* wsmod_d3d11_view_texture(ID3D11View* view, D3D11_TEXTURE2D_DESC* desc) {
     Thing* thing = (Thing*)view;
     memset(desc, 0, sizeof *desc);
@@ -204,14 +215,19 @@ int main() {
     CHECK(frame(true) == WSMOD_GLOW_NONE && g_copies == 2);
     g_read = &g_surfaces;
     CHECK(frame(true) == WSMOD_GLOW_RAISED && g_copies == 3);
+    // a portrait on the world's own pictures, before the world: the copy waits for that, or is not made without it
+    g_in_corner = 1;
+    CHECK(frame(true) == WSMOD_GLOW_RAISED && g_copies == 4 && g_in_corner == 0);
+    g_in_corner = 2;
+    CHECK(frame(true) == WSMOD_GLOW_NONE && g_copies == 4);
     // a small window, and the world drawn in half as many pixels each way: it is the world all the same
     g_surfaces.width = 960;
     g_surfaces.height = 540;
-    CHECK(frame(true) == WSMOD_GLOW_NONE && g_copies == 3); // that is no size of this screen's
+    CHECK(frame(true) == WSMOD_GLOW_NONE && g_copies == 4); // that is no size of this screen's
     g_screen[0] = 1920;
     g_screen[1] = 1080;
     (void)frame(true);
-    CHECK(frame(true) == WSMOD_GLOW_RAISED && g_copies == 4);
+    CHECK(frame(true) == WSMOD_GLOW_RAISED && g_copies == 5);
     // off and on again: as at first
     CHECK(frame(false) == WSMOD_GLOW_RAISED);
     const int clears = g_clears;

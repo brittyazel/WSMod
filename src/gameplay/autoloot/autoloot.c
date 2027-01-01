@@ -85,19 +85,43 @@ typedef struct {
 static_assert(offsetof(World, bag_places) == 0xc4 && offsetof(World, bag_items) == 0xc8);
 static_assert(offsetof(World, can_take) == 0x66e0 && offsetof(World, group) == 0x6c50);
 
+/// What is used of a roll for a piece of loot.
+typedef struct {
+    uint8_t unused[0x08];
+    uint8_t state; ///< ROLL_IS_OPEN: nobody has the piece yet.
+} LootRoll;
+
+static constexpr uint8_t ROLL_IS_OPEN = 1;
+
+/// What is used of a piece of loot.
+typedef struct {
+    uint8_t unused_0[0x0c];
+    int32_t type; ///< LootItemType
+    uint8_t unused_1[0x30 - 0x10];
+    const LootRoll* roll; ///< nullptr if there is none for it.
+} LootPiece;
+
+/// A piece's place in the list, which is a tree by their ids.
+typedef struct LootNode {
+    uint8_t unused_0[0x08];
+    const struct LootNode* parent; ///< Of the node that stands for the list itself: the top one.
+    const struct LootNode* left; ///< nullptr: there is none.
+    const struct LootNode* right; ///< The same.
+    uint8_t unused_1[0x28 - 0x20];
+    LootPiece piece;
+} LootNode;
+
 /// What is used of the game's list of loot.
 typedef struct {
-    uint8_t unused[0x30];
+    uint8_t unused[0x28];
+    const LootNode* nodes; ///< The node that stands for the list; it has no piece.
     uint64_t count; ///< How many pieces it holds.
 } LootList;
 
-static_assert(offsetof(LootList, count) == 0x30);
-
-/// What is used of a piece in that list.
-typedef struct {
-    uint8_t unused[0x0c];
-    int32_t type; ///< LootItemType
-} LootPiece;
+static_assert(offsetof(LootRoll, state) == 0x08 && offsetof(LootPiece, roll) == 0x30);
+static_assert(offsetof(LootNode, parent) == 0x08 && offsetof(LootNode, left) == 0x10);
+static_assert(offsetof(LootNode, right) == 0x18 && offsetof(LootNode, piece) == 0x28);
+static_assert(offsetof(LootList, nodes) == 0x28 && offsetof(LootList, count) == 0x30);
 
 /// What is used of a unit.
 typedef struct {
@@ -114,8 +138,9 @@ static_assert(offsetof(LootPiece, type) == 0x0c && offsetof(Unit, id) == 0x08);
 /// @return It, or nullptr.
 typedef const LootPiece* FindPiece(const LootList* loot, uint32_t id);
 
-/// FUN_1405fdfd0: tells whether loot of a raid's creature can be taken. The game calls it once a frame on its main
-/// thread, right before it goes through all other loot.
+/// FUN_1405fdfd0: tells whether there is loot that can be taken from any distance: in the open world that of a raid's
+/// creature, in an instance any. The game calls it once a frame on its main thread, right before it goes through what
+/// lies there.
 ///
 /// @param loot  The list of loot.
 /// @return 1 if so, else 0.
@@ -152,6 +177,7 @@ static bool g_is_there; ///< Whether there was loot to take in the last frame.
 static bool g_is_there_now; ///< The same for this frame, as far as the game has looked.
 static uint32_t g_items; ///< How many pieces for the bags there were in the last frame.
 static uint32_t g_items_now; ///< The same for this frame, as far as the game has looked.
+static bool g_all_counted; ///< That has all pieces of the list in it already.
 static const LootList* g_loot; ///< The list of loot, in this frame.
 static bool g_is_hidden; ///< Whether the game is told that there is none.
 
@@ -217,10 +243,25 @@ static uint64_t note(const uint64_t answer) {
     return g_is_hidden ? 0 : answer;
 }
 
-/// Replacement for FUN_1405fdfd0 (see LookAtLoot): the first of the looks in a frame.
+/// Counts the pieces for the bags at a node of the list and below it, without those that are still rolled for.
+///
+/// @param node  The node, or nullptr.
+/// @return How many.
+static uint32_t items_from(const LootNode* node) {
+    if (node == nullptr) {
+        return 0;
+    }
+    const LootRoll* const roll = node->piece.roll;
+    const bool is_open = roll != nullptr && (roll->state & ROLL_IS_OPEN) != 0;
+    const uint32_t here = node->piece.type == TYPE_ITEM && !is_open ? 1 : 0;
+    return here + items_from(node->left) + items_from(node->right);
+}
+
+/// Replacement for FUN_1405fdfd0 (see LookAtLoot): the first of the looks in a frame. It does not say which pieces it
+/// means, so if there are any all items of the list are counted, however far away they are.
 ///
 /// @param loot  The list of loot.
-/// @return 1 if loot of a raid's creature can be taken and is not hidden, else 0.
+/// @return 1 if there is loot that can be taken from any distance and it is not hidden, else 0.
 static uint64_t look_at_loot_detour(const LootList* loot) {
     g_is_there = g_is_there_now;
     g_is_there_now = false;
@@ -237,7 +278,12 @@ static uint64_t look_at_loot_detour(const LootList* loot) {
         }
         g_is_hidden = may && wsmod_loot_pace_is_quick(&g_pace);
     }
-    return note(g_real_look_at_loot(loot));
+    const uint64_t answer = g_real_look_at_loot(loot);
+    g_all_counted = answer != 0;
+    if (g_all_counted) {
+        g_items_now = items_from(loot->nodes->parent);
+    }
+    return note(answer);
 }
 
 /// Replacement for FUN_1403a64f0 (see LookAtPiece).
@@ -247,7 +293,7 @@ static uint64_t look_at_loot_detour(const LootList* loot) {
 /// @return 1 if the key would take it and it is not hidden, else 0.
 static uint64_t look_at_piece_detour(void* unused, const Unit* unit) {
     const uint64_t answer = g_real_look_at_piece(unused, unit);
-    if (answer != 0 && g_loot != nullptr) {
+    if (answer != 0 && g_loot != nullptr && !g_all_counted) {
         const LootPiece* const piece = g_find_piece(g_loot, unit->id);
         if (piece != nullptr && piece->type == TYPE_ITEM) {
             g_items_now++;

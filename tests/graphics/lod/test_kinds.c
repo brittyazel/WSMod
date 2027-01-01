@@ -154,10 +154,16 @@ void wsmod_game_file_close(const WSModGameFile* file) {
     free(file->buffer);
 }
 
+/// The letter of a texture that cannot be read.
+#define UNREADABLE '!'
+
 /// Fills it with its letter, slowly enough for others to come meanwhile.
 bool wsmod_picture_file_read(const WSModGameFile* file, const uint32_t side, uint8_t* pixels) {
     const uint8_t* letter = file->bytes;
     rest();
+    if (letter[0] == UNREADABLE) {
+        return false;
+    }
     memset(pixels, letter[0], (size_t)side * side * 4);
     return true;
 }
@@ -463,6 +469,46 @@ static void test_stop() {
     leave(&late);
 }
 
+/// Makes a rock whose layer glows, and looks whether its simple shape does.
+///
+/// @param from    What says how much glows.
+/// @param own     The letter of its texture.
+/// @param second  That of the texture that says it, if another does.
+/// @return True if any of it glows.
+static bool glows(const WSModGlowFrom from, const char own, const char second) {
+    uint16_t name[8];
+    make_name(TREES + 2, name);
+    WSModModelKind* kind = wsmod_model_kind_read(name, 0);
+    CHECK(kind);
+    WSModModelLayer* layer = &kind->shape.parts[0].layers[0];
+    layer->file[1] = (uint16_t)own;
+    layer->glow_from = from;
+    layer->glow = 1.0f;
+    layer->glow_file[0] = 't';
+    layer->glow_file[1] = (uint16_t)second;
+    layer->glow_file[2] = 0;
+    for (size_t i = 0; i < 3; i++) {
+        layer->glow_color[i] = 1.0f;
+    }
+    CHECK(wsmod_model_kind_make(kind, WSMOD_FORM_SIMPLE));
+    bool any = false;
+    for (size_t i = 0; i < WSMOD_SIMPLE_TRIANGLES * 3; i++) {
+        any = any || kind->simple->corners[i].glow != 0.0f;
+    }
+    wsmod_model_kind_free(kind);
+    return any;
+}
+
+/// What a texture would say of the glow is not known if it cannot be read: then nothing glows, whoever read it first.
+static void test_unread_glow() {
+    CHECK(glows(WSMOD_GLOW_ALPHA, 'a', 'b') && glows(WSMOD_GLOW_NOT_ALPHA, 'a', 'b'));
+    CHECK(glows(WSMOD_GLOW_BLUE, 'a', 'b') && glows(WSMOD_GLOW_NOT_RED, 'a', 'b'));
+    CHECK(!glows(WSMOD_GLOW_ALPHA, UNREADABLE, 'b') && !glows(WSMOD_GLOW_NOT_ALPHA, UNREADABLE, 'b'));
+    CHECK(!glows(WSMOD_GLOW_BLUE, 'a', UNREADABLE) && !glows(WSMOD_GLOW_NOT_RED, 'a', UNREADABLE));
+    CHECK(glows(WSMOD_GLOW_EVEN, UNREADABLE, 'b')); // this one no texture says
+    wsmod_kept_textures_forget();
+}
+
 /// More models than can be read ahead: the others are read when they are asked for.
 static void test_many_new() {
     const WSModModelPlace place = {.scale = 1.0f, .type = &ROCK};
@@ -530,6 +576,7 @@ int main() {
     }
     test_no_room();
     test_no_pictures();
+    test_unread_glow();
     test_stop();
     return check_report();
 }

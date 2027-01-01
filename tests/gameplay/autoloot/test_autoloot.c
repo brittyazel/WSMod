@@ -38,7 +38,10 @@ typedef uint64_t IsLootThere(void* lua);
 
 static alignas(16) uint8_t g_world_bytes[WORLD_BYTES];
 static uint8_t* g_world;
-static uint64_t g_loot_list[8]; ///< The count is at 0x30.
+static uint64_t g_loot_list[8]; ///< Its nodes are at 0x28, the count at 0x30.
+/// The nodes: the first stands for the list. Of each, the one above is at 0x08, those below at 0x10 and 0x18, the
+/// piece's type at 0x34, and its roll at 0x58.
+static uint64_t g_nodes[4][12];
 static void* g_bag[4];
 static uint32_t g_unknown_rva; ///< Where the game's code is that of another build; 0 for nowhere.
 static bool g_hooks_work;
@@ -233,7 +236,22 @@ static void set_world_up() {
     g_bag[3] = nullptr;
     set_number(BAG_PLACES, sizeof g_bag / sizeof g_bag[0]);
     set_pointer(BAG_ITEMS, g_bag);
+    memset(g_nodes, 0, sizeof g_nodes);
+    g_loot_list[5] = (uintptr_t)g_nodes[0];
     g_loot_list[6] = 1;
+}
+
+/// Puts three pieces into the list, one above the two others.
+///
+/// @param types  Their types.
+static void set_list(const int32_t types[3]) {
+    g_nodes[0][1] = (uintptr_t)g_nodes[1];
+    g_nodes[1][2] = (uintptr_t)g_nodes[2];
+    g_nodes[1][3] = (uintptr_t)g_nodes[3];
+    for (size_t i = 0; i < 3; i++) {
+        memcpy((uint8_t*)g_nodes[i + 1] + 0x34, &types[i], sizeof types[i]);
+    }
+    g_loot_list[6] = 3;
 }
 
 /// Another build in any place, a wrong setting, or a hook that fails, is left alone, and the log says so.
@@ -299,6 +317,58 @@ static void test_room_for_all() {
     g_cash = 0;
 }
 
+/// Lets a second go by with new loot that is there at any distance.
+///
+/// @return Whether the key's function was called.
+static bool takes_far_loot() {
+    g_loot_list[6]++;
+    frame(); // what was counted in the frame before still stands in this one
+    g_taken = 0;
+    for (int i = 0; i < 100; i++) {
+        frame();
+    }
+    return g_taken > 0;
+}
+
+/// In an instance the game says yes to loot at any distance: that needs room too, but once for each piece.
+static void test_far_loot() {
+    static const int32_t ITEMS[3] = {STATIC_ITEM, STATIC_ITEM, STATIC_ITEM};
+    static const int32_t ONE_ITEM[3] = {CASH, CASH, STATIC_ITEM};
+    static const int32_t NO_ITEM[3] = {CASH, CASH, CASH};
+    static const uint64_t OPEN_ROLL[2] = {0, 1};
+    static const uint64_t DONE_ROLL[2] = {0, 2};
+    set_world_up();
+    void* const item = g_bag[0];
+    g_is_loot = false; // nothing lies near
+    g_is_raid_loot = true;
+    set_list(ITEMS);
+    CHECK(!takes_far_loot()); // three, and one empty place
+    g_nodes[1][11] = (uintptr_t)OPEN_ROLL;
+    g_nodes[2][11] = (uintptr_t)OPEN_ROLL;
+    CHECK(takes_far_loot()); // one
+    g_nodes[1][11] = (uintptr_t)DONE_ROLL;
+    CHECK(!takes_far_loot()); // two
+    g_bag[0] = nullptr;
+    CHECK(takes_far_loot());
+    g_nodes[1][11] = 0;
+    g_nodes[2][11] = 0;
+    g_bag[1] = nullptr;
+    g_is_loot = true; // all three lie near, and are not counted again
+    g_pieces = 3;
+    CHECK(takes_far_loot());
+    g_is_loot = false;
+    g_pieces = 1;
+    g_bag[0] = item;
+    g_bag[1] = item;
+    set_list(ONE_ITEM);
+    CHECK(takes_far_loot());
+    g_bag[3] = item;
+    CHECK(!takes_far_loot());
+    set_list(NO_ITEM);
+    CHECK(takes_far_loot()); // which needs no place
+    g_is_raid_loot = false;
+}
+
 /// Lets frames go by with loot there.
 ///
 /// @param count  How many.
@@ -315,7 +385,9 @@ static int shown_in_frames(const int count) {
 
 /// The icon does not come up for loot that is taken, of either kind, but for what stays, and with full bags.
 static void test_icon() {
+    static const int32_t ONE_ITEM[3] = {STATIC_ITEM, CASH, CASH};
     set_world_up();
+    set_list(ONE_ITEM);
     void* const item = g_bag[0];
     bool* const kinds[] = {&g_is_loot, &g_is_raid_loot};
     for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
@@ -368,6 +440,7 @@ int main() {
         test_alone();
         test_full_bags();
         test_room_for_all();
+        test_far_loot();
         test_icon();
         test_group();
     }

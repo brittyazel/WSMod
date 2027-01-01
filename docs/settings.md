@@ -40,7 +40,7 @@ density_percent = 300
 Many features can be turned off without a restart, to compare: create an empty file with the name given below in the
 `wsmod` folder, and delete it to turn the feature on again.
 
-All features below are on by default.
+All features below are on by default but `autoloot`. So is every setting of theirs but HDR (`hdr` in `lighting`).
 
 ## Server
 
@@ -339,9 +339,9 @@ as the game's own key for it does (V, if you have not changed it): items within 
 the server, as with the key; loot that needs a roll or is given out by a master is left alone until that is settled.
 Items that bind when they are picked up are taken like any others.
 
-It waits while your bags have fewer empty places than there are items around: the key takes all at once, and a server
-like Bezgelor sends what does not fit by mail. Cash alone needs no place. For loot that cannot be taken it tries again
-less and less often, up to every 30 seconds.
+It waits while your bags have fewer empty places than there are items around, or anywhere in an instance: the key takes
+all at once, and a server like Bezgelor sends what does not fit by mail. Cash alone needs no place. For loot that cannot
+be taken it tries again less and less often, up to every 30 seconds.
 
 The game's icon for loot does not come up for what is about to be taken. It does when the bags lack room, in a group
 that is left alone, and for what three tries did not get, about 3.5 seconds after it fell; the key works then as ever.
