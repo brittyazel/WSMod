@@ -247,6 +247,8 @@ host_tests = [
     ['lighting/sky_suns', 'graphics/lighting/test_sky_suns.c',
      files(src / 'graphics/lighting/sky_suns.c', src / 'platform/game/sky_models.c',
            src / 'platform/game/sky_things.c')],
+    ['lighting/hdr_look', 'graphics/lighting/test_hdr_look.c',
+     files(src / 'graphics/lighting/hdr_look.c')],
     ['lighting/options', 'graphics/lighting/test_options.c',
      files(src / 'graphics/lighting/options.c')],
     ['handover', 'utils/test_handover.c',

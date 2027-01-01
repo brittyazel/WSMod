@@ -199,6 +199,21 @@ until you delete it.
 
 It uses more video memory (about 60 MB at 3440x1440) and some GPU time.
 
+**HDR** (`hdr`, off by default, experimental): on an HDR monitor, what is brighter than white (the sun, glints, lit
+screens) is shown brighter than white, and everything in finer steps, so slow changes of color show fewer bands. White
+things in the world, such as clouds, are shown up to 1.6 times as bright as without HDR. Darker tones, strong colors
+such as orange ground, and the interface stay as they are, or nearly.
+
+- Turn HDR on in the system first. On Linux the game must run on Wine's Wayland driver, with DXVK's HDR allowed
+  (`DXVK_HDR=1`; Bottles and Proton have a setting for each), on a desktop that can show HDR.
+- Play in a window or borderless: the game's exclusive full screen cannot show HDR.
+- `hdr_white_nits` is how bright white is. `auto` takes what Windows says it shows other programs' white with, and 203
+  nits under Wine, the standard's. If the game is darker or brighter than without HDR, set it.
+- `hdr_peak_nits` is the brightest the monitor is given. `auto` takes what it says it can show, 1000 nits at most.
+  Some say nothing or too much: if bright things lose their detail, set what yours can really show.
+- `wsmod.log` says whether frames are shown in HDR10, or why not. Where they cannot be, the game looks as without it.
+- To compare, put an empty file named `lighting_hdr_off` in the `wsmod` folder while playing.
+
 In `diagnostics.ini`, `debug_tune = yes` reads other values for the light from `wsmod\lighting_tune.txt` while the
 game runs, for working on them.
 

@@ -16,6 +16,7 @@
 #include "../../platform/d3d11/marks.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
+#include "../../platform/game/picture_range.h"
 #include "../../platform/game/render_stage.h"
 #include "../../platform/game/world.h"
 #include "../../platform/log.h"
@@ -43,6 +44,7 @@ static bool g_seen_now; ///< once that is known;
 static bool g_kept_now; ///< and it was mixed, and is kept for the next.
 static WSModSeen g_seen_last; ///< How the last frame did,
 static bool g_kept_last; ///< if that was kept.
+static bool g_past_white; ///< The picture went past white: what is kept of it is another kind then.
 static bool g_bound; ///< The draw being made shows CMAA2's result: after_draw puts back what that took.
 
 /// When the game makes a pixel shader: notes on it whether it is FXAA.
@@ -152,7 +154,12 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
     if (!picture) {
         return nullptr;
     }
-    const bool worked_out = wsmod_cmaa2_passes_work_out(context, picture, size[0], size[1]);
+    const bool past_white = wsmod_picture_range_past_white();
+    if (past_white != g_past_white) {
+        g_past_white = past_white;
+        g_kept_last = false;
+    }
+    const bool worked_out = wsmod_cmaa2_passes_work_out(context, picture, size[0], size[1], past_white);
     WSMOD_RELEASE(picture);
     if (!worked_out) {
         return nullptr;

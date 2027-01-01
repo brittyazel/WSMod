@@ -8,6 +8,7 @@
 #include "hook_state.h"
 
 #include "../../game/image.h"
+#include "../../game/window_layout.h"
 #include "../../hook.h"
 #include "../../log.h"
 
@@ -33,8 +34,6 @@ static constexpr uint8_t SHOW_FRAME_BYTES[] = {
         0x45, 0x33, 0xc0, // xor r8d, r8d
         0xff, 0x50, 0x40, // call [rax + 0x40]    (Present)
     };
-/// Where the window's object has its swap chain.
-static constexpr size_t WINDOW_SWAP_CHAIN = 0x58;
 
 static ShowFrame show_frame_detour;
 static ShowFrame* g_real_show_frame;
@@ -45,7 +44,7 @@ static bool g_tried; ///< Hooking it was.
 /// @param window  The renderer's object for the window.
 static void show_frame_detour(uint8_t* window) {
     IDXGISwapChain* swap_chain;
-    memcpy(&swap_chain, window + WINDOW_SWAP_CHAIN, sizeof swap_chain);
+    memcpy(&swap_chain, window + WSMOD_WINDOW_SWAP_CHAIN, sizeof swap_chain);
     for (size_t i = 0; swap_chain && i < wsmod_d3d11_hook_state.count; i++) {
         const WSModD3D11Listener* listener = wsmod_d3d11_hook_state.listeners[i];
         if (listener->before_present) {

@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-const char* const WSMOD_LIGHTING_KEYS[] = {"debug_tune", nullptr};
+const char* const WSMOD_LIGHTING_KEYS[] = {"hdr", "hdr_white_nits", "hdr_peak_nits", "debug_tune", nullptr};
 
 /// One of the values the light's look is made of: its key in the file debug_tune reads, its field, the least and the
 /// most it can be, and what it is.
@@ -35,10 +35,16 @@ static const LookValue LOOK[] = {
         {FIELD(lamp_least_percent), 0, 400, 25},
         {FIELD(lamp_reach_percent), 100, 200, 115},
         {FIELD(bloom_limit_percent), 100, 400, 200},
+        {FIELD(hdr_white_nits), 0, 1000, 0},
+        {FIELD(hdr_peak_nits), 0, 10000, 0},
+        {FIELD(hdr_highlights_percent), 0, 400, 100},
+        {FIELD(hdr_expand_percent), 100, 500, 160},
+        {FIELD(hdr_expand_from_percent), 0, 95, 60},
+        {FIELD(hdr_detail_percent), 0, 100, 100},
     };
 #undef FIELD
 static constexpr size_t LOOK_VALUES = sizeof LOOK / sizeof LOOK[0];
-static_assert(LOOK_VALUES * sizeof(uint32_t) == offsetof(WSModLightingOptions, debug_tune), "each value has its row");
+static_assert(LOOK_VALUES * sizeof(uint32_t) == offsetof(WSModLightingOptions, hdr), "each value has its row");
 
 /// The longest text debug_tune reads, with its header, in bytes.
 static constexpr size_t MAX_TUNE_TEXT = 2048;
@@ -66,14 +72,38 @@ static bool read_look(const WSModIniSection* section, WSModLightingOptions* out,
     return true;
 }
 
-/// The light's values are fixed; only the debugging key is read.
+/// Reads how bright something is in HDR: `auto`, which is 0 in the options, or nits.
+///
+/// @param section   The section.
+/// @param key       The key.
+/// @param least     The least a number may be.
+/// @param most      And the most.
+/// @param nits      Receives it; left as it was if the key is not set.
+/// @param err       Receives a one-line message if the value is wrong.
+/// @param err_size  Size of `err`, in bytes.
+/// @return False if the value is wrong.
+static bool read_nits(const WSModIniSection* section, const char* key, const uint32_t least, const uint32_t most,
+                      uint32_t* nits, char* err, const size_t err_size) {
+    bool automatic = *nits == 0;
+    uint32_t value = *nits;
+    if (!wsmod_ini_section_uint_or_auto(section, key, least, most, &automatic, &value, err, err_size)) {
+        return false;
+    }
+    *nits = automatic ? 0 : value;
+    return true;
+}
+
+/// The light's values are fixed; only HDR's keys and the debugging key are read.
 bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOptions* out, char* err,
                                  const size_t err_size) {
     memset(out, 0, sizeof *out);
     for (size_t i = 0; i < LOOK_VALUES; i++) {
         memcpy((char*)out + LOOK[i].field, &LOOK[i].chosen, sizeof LOOK[i].chosen);
     }
-    return wsmod_ini_section_flag(section, "debug_tune", &out->debug_tune, err, err_size);
+    return wsmod_ini_section_flag(section, "hdr", &out->hdr, err, err_size) &&
+        read_nits(section, "hdr_white_nits", 80, 1000, &out->hdr_white_nits, err, err_size) &&
+        read_nits(section, "hdr_peak_nits", 100, 10000, &out->hdr_peak_nits, err, err_size) &&
+        wsmod_ini_section_flag(section, "debug_tune", &out->debug_tune, err, err_size);
 }
 
 /// Puts the section's header before the text and reads it as settings.ini is. A key it does not know is a mistake, as
@@ -145,14 +175,20 @@ WSModSkiesLook wsmod_lighting_skies(const WSModLightingOptions* options) {
 
 /// Percentages become shares of white.
 WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, const bool original,
-                                                const float day) {
+                                                const float day, const bool hdr) {
     WSModLightingConstants constants = {
-            .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f,
+            .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f, .expand = 1.0f,
         };
     if (original) {
         return constants;
     }
     constants.light_limit = NO_LIMIT;
+    constants.highlights = hdr ? 1.0f : 0.0f;
+    if (hdr) {
+        constants.expand = (float)options->hdr_expand_percent / 100.0f;
+        constants.expand_from = (float)options->hdr_expand_from_percent / 100.0f;
+        constants.detail = (float)options->hdr_detail_percent / 100.0f;
+    }
     constants.bloom_limit = (float)options->bloom_limit_percent / 100.0f;
     const float by_day = (float)options->sky_brightness_percent / 100.0f;
     constants.sky_brightness = by_day * day + (1.0f - day);

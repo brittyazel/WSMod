@@ -54,6 +54,9 @@ SHADERS = [
         ('sky_ps', 'ps_4_0', 'lighting_sky_ps'),
         ('sky_haze_ps', 'ps_4_0', 'lighting_sky_haze_ps'),
     ]),
+    ('src/graphics/lighting/hdr.hlsl', 'src/graphics/lighting/hdr_shaders.h', [
+        ('show_ps', 'ps_4_0', 'hdr_show_ps'),
+    ]),
     ('src/graphics/ssao/assao.hlsl', 'src/graphics/ssao/assao_shaders.h', [
         ('split_ps', 'ps_5_0', 'assao_split_ps'),
         ('smaller_ps', 'ps_5_0', 'assao_smaller_ps'),
@@ -86,8 +89,11 @@ SHADERS = [
     ]),
     ('src/graphics/cmaa2/cmaa2.hlsl', 'src/graphics/cmaa2/cmaa2_shaders.h', [
         ('take_ps', 'ps_5_0', 'cmaa2_take_ps'),
+        ('take_wide_ps', 'ps_5_0', 'cmaa2_take_wide_ps'),
         ('give_ps', 'ps_5_0', 'cmaa2_give_ps'),
+        ('give_wide_ps', 'ps_5_0', 'cmaa2_give_wide_ps'),
         ('give_soft_ps', 'ps_5_0', 'cmaa2_give_soft_ps'),
+        ('give_soft_wide_ps', 'ps_5_0', 'cmaa2_give_soft_wide_ps'),
         ('EdgesColor2x2CS', 'cs_5_0', 'cmaa2_edges_cs'),
         ('ComputeDispatchArgsCS', 'cs_5_0', 'cmaa2_arguments_cs'),
         ('ProcessCandidatesCS', 'cs_5_0', 'cmaa2_candidates_cs'),

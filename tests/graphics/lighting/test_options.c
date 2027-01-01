@@ -85,7 +85,7 @@ static void test_lights() {
         "moon_saturation_percent = 80\nsky_haze_percent = 40\nsky_brightness_percent = 60\n"
         "lamp_reach_percent = 125\nbloom_limit_percent = 300\nroom_to_shade_percent = 40\n"
         "ground_most_percent = 110\nsun_shine_percent = 250\nkeep_hue_percent = 40\n"
-        "room_glow_start_percent = 35\n";
+        "room_glow_start_percent = 35\nhdr_highlights_percent = 50\nhdr_expand_percent = 250\nhdr_expand_from_percent = 70\nhdr_detail_percent = 30\n";
     char err[256];
     WSModLightingOptions options = {};
     CHECK(wsmod_lighting_options_tune(all, &options, err, sizeof err) &&
@@ -95,8 +95,8 @@ static void test_lights() {
         balance.lamp_most == 3.0f && balance.room_to_shade == 0.4f && balance.ground_most == 1.1f &&
         balance.lamp_least == 0.0f &&
         balance.sky_haze == 0.4f && balance.moon_saturation == 0.8f &&
-        wsmod_lighting_constants(&options, false, 1.0f).sky_brightness == 0.6f &&
-        wsmod_lighting_constants(&options, false, 1.0f).keep_hue == 0.4f);
+        wsmod_lighting_constants(&options, false, 1.0f, false).sky_brightness == 0.6f &&
+        wsmod_lighting_constants(&options, false, 1.0f, false).keep_hue == 0.4f);
     const WSModSkiesLook skies = wsmod_lighting_skies(&options);
     CHECK(skies.sun_shine == 2.5f && skies.room_glow == 0.35f);
     char said[512];
@@ -104,7 +104,7 @@ static void test_lights() {
     CHECK(strcmp(said, "sun_from_sky_percent 0, moon_saturation_percent 80, sky_brightness_percent 60, "
         "sky_haze_percent 40, keep_hue_percent 40, sun_shine_percent 250, room_to_shade_percent 40, "
         "room_glow_start_percent 35, ground_most_percent 110, lamp_most_percent 300, lamp_least_percent 0, "
-        "lamp_reach_percent 125, bloom_limit_percent 300") == 0);
+        "lamp_reach_percent 125, bloom_limit_percent 300, hdr_white_nits 0, hdr_peak_nits 0, hdr_highlights_percent 50, hdr_expand_percent 250, hdr_expand_from_percent 70, hdr_detail_percent 30") == 0);
     char no_room[24];
     wsmod_lighting_options_say(&options, no_room, sizeof no_room);
     CHECK(strcmp(no_room, "sun_from_sky_percent 0,") == 0);
@@ -132,18 +132,43 @@ static void test_tune() {
 /// no hue kept past it, whatever is set.
 static void test_constants() {
     const WSModLightingOptions options = {.keep_hue_percent = 75, .bloom_limit_percent = 250};
-    const WSModLightingConstants constants = wsmod_lighting_constants(&options, false, 1.0f);
+    const WSModLightingConstants constants = wsmod_lighting_constants(&options, false, 1.0f, false);
     CHECK(constants.keep_hue == 0.75f && constants.bloom_limit == 2.5f && constants.light_limit > 65504.0f);
 
-    const WSModLightingConstants original = wsmod_lighting_constants(&options, true, 1.0f);
+    const WSModLightingConstants original = wsmod_lighting_constants(&options, true, 1.0f, false);
     CHECK(original.keep_hue == 0.0f && original.bloom_limit == 1.0f && original.sky_brightness == 1.0f &&
         original.light_limit == 1.0f);
 
     // a bright sky is dimmed by the day alone, however bright the night's is
     const WSModLightingOptions dimmed = {.sky_brightness_percent = 50};
-    CHECK(wsmod_lighting_constants(&dimmed, false, 1.0f).sky_brightness == 0.5f);
-    CHECK(wsmod_lighting_constants(&dimmed, false, 0.5f).sky_brightness == 0.75f);
-    CHECK(wsmod_lighting_constants(&dimmed, false, 0.0f).sky_brightness == 1.0f);
+    CHECK(wsmod_lighting_constants(&dimmed, false, 1.0f, false).sky_brightness == 0.5f);
+    CHECK(wsmod_lighting_constants(&dimmed, false, 0.5f, false).sky_brightness == 0.75f);
+    CHECK(wsmod_lighting_constants(&dimmed, false, 0.0f, false).sky_brightness == 1.0f);
+}
+
+/// HDR's keys: off and by the system unless they are set; and the picture keeps what is past white for HDR alone, never
+/// when it is the game's own.
+static void test_hdr() {
+    char err[256];
+    WSModLightingOptions options;
+    CHECK(read_options("lighting", "", read_lighting, &options, err, sizeof err) && !options.hdr &&
+        options.hdr_white_nits == 0 && options.hdr_peak_nits == 0 && options.hdr_highlights_percent == 100 &&
+        options.hdr_expand_percent == 160 && options.hdr_expand_from_percent == 60 &&
+        options.hdr_detail_percent == 100);
+    CHECK(read_options("lighting", "hdr = yes\nhdr_white_nits = 250\nhdr_peak_nits = 800\n", read_lighting, &options, err,
+            sizeof err) && options.hdr && options.hdr_white_nits == 250 && options.hdr_peak_nits == 800);
+    CHECK(rejects("lighting", read_lighting, "hdr_white_nits = 79\n", "hdr_white_nits"));
+    CHECK(rejects("lighting", read_lighting, "hdr_peak_nits = 10001\n", "hdr_peak_nits"));
+    CHECK(wsmod_lighting_constants(&options, false, 1.0f, true).highlights == 1.0f &&
+        wsmod_lighting_constants(&options, false, 1.0f, false).highlights == 0.0f &&
+        wsmod_lighting_constants(&options, true, 1.0f, true).highlights == 0.0f);
+    options.hdr_expand_percent = 250;
+    options.hdr_expand_from_percent = 75;
+    CHECK(wsmod_lighting_constants(&options, false, 1.0f, true).expand_from == 0.75f &&
+        wsmod_lighting_constants(&options, false, 1.0f, true).detail == 1.0f &&
+        wsmod_lighting_constants(&options, false, 1.0f, true).expand == 2.5f &&
+        wsmod_lighting_constants(&options, false, 1.0f, false).expand == 1.0f &&
+        wsmod_lighting_constants(&options, true, 1.0f, true).expand == 1.0f);
 }
 
 /// Runs every test.
@@ -155,5 +180,6 @@ int main() {
     test_lights();
     test_tune();
     test_constants();
+    test_hdr();
     return check_report();
 }

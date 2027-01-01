@@ -101,6 +101,9 @@ static const char* name_of(const void* bytecode, const SIZE_T size) {
     } known[] = {
             {"take", cmaa2_take_ps, sizeof cmaa2_take_ps}, {"give", cmaa2_give_ps, sizeof cmaa2_give_ps},
             {"soft", cmaa2_give_soft_ps, sizeof cmaa2_give_soft_ps},
+            {"take wide", cmaa2_take_wide_ps, sizeof cmaa2_take_wide_ps},
+            {"give wide", cmaa2_give_wide_ps, sizeof cmaa2_give_wide_ps},
+            {"soft wide", cmaa2_give_soft_wide_ps, sizeof cmaa2_give_soft_wide_ps},
             {"edges", cmaa2_edges_cs, sizeof cmaa2_edges_cs},
             {"arguments", cmaa2_arguments_cs, sizeof cmaa2_arguments_cs},
             {"candidates", cmaa2_candidates_cs, sizeof cmaa2_candidates_cs},
@@ -384,9 +387,10 @@ HRESULT wsmod_d3d11_create_texture_2d([[maybe_unused]] ID3D11Device* device, con
 /// The passes on a picture, with things of the game's bound, which must be so again afterward, and no reference more
 /// or less on them.
 ///
-/// @param height  The picture's height.
+/// @param height      The picture's height.
+/// @param past_white  Whether it goes past white.
 /// @return The steps run; "failed" if there was nothing to draw.
-static const char* frame(const UINT height) {
+static const char* frame(const UINT height, const bool past_white) {
     Thing games[4];
     for (size_t i = 0; i < 4; i++) {
         const Thing game = {.methods = &g_thing_methods, .references = 1, .shader = "game"};
@@ -402,7 +406,8 @@ static const char* frame(const UINT height) {
     g_ran[0] = '\0';
 
     ID3D11DeviceContext* context = (ID3D11DeviceContext*)&g_context;
-    const bool worked_out = wsmod_cmaa2_passes_work_out(context, (ID3D11ShaderResourceView*)picture, WIDTH, height);
+    const bool worked_out = wsmod_cmaa2_passes_work_out(context, (ID3D11ShaderResourceView*)picture, WIDTH, height,
+                                                        past_white);
     CHECK(g_compute_shader == &games[2] && g_compute_texture == &games[3]);
     for (UINT i = 0; i < UAV_COUNT; i++) {
         CHECK(g_uavs[i] == (i == 2 ? &games[3] : nullptr));
@@ -410,7 +415,7 @@ static const char* frame(const UINT height) {
     if (worked_out) {
         const Thing* shader = (Thing*)wsmod_cmaa2_passes_bind(context, wsmod_cmaa2_passes_result(), false);
         const Thing* result = g_pixel_textures[RESULT_SLOT];
-        CHECK(strcmp(shader->shader, "give") == 0 && g_pixel_textures[0] == picture);
+        CHECK(strcmp(shader->shader, past_white ? "give wide" : "give") == 0 && g_pixel_textures[0] == picture);
         CHECK(result != &games[1] && result->format == DXGI_FORMAT_R8G8B8A8_UNORM);
         wsmod_cmaa2_passes_unbind(context);
     }
@@ -446,21 +451,23 @@ int main() {
     g_context_methods.Dispatch = dispatch;
     g_context_methods.DispatchIndirect = dispatch_indirect;
 
-    CHECK(strcmp(frame(HEIGHT), "failed") == 0); // no device yet
+    CHECK(strcmp(frame(HEIGHT, false), "failed") == 0); // no device yet
     wsmod_cmaa2_passes_device_made((ID3D11Device*)&g_device, nullptr);
     // 28 pixels to a group: 65 by 33 are 3 by 2 of them
     static const char STEPS[] = "take, edges 3x2, arguments 2x1, candidates, arguments 1x2, apply, ";
-    CHECK(strcmp(frame(HEIGHT), STEPS) == 0);
+    CHECK(strcmp(frame(HEIGHT, false), STEPS) == 0);
     CHECK(g_edges->format == DXGI_FORMAT_R8_UINT);
     const size_t made = g_thing_count;
     const size_t used = alive(0);
-    CHECK(strcmp(frame(HEIGHT), STEPS) == 0);
+    CHECK(strcmp(frame(HEIGHT, false), STEPS) == 0);
+    // one that goes past white: by the same steps, with the shaders for that
+    CHECK(strcmp(frame(HEIGHT, true), "take wide, edges 3x2, arguments 2x1, candidates, arguments 1x2, apply, ") == 0);
     CHECK(g_thing_count == made); // nothing is made anew for the next frame
 
     // another size: all that depends on it is made anew, and as much is alive as before; 32 bits for the edges where
     // shaders cannot read 8
     g_reads_bytes = false;
-    CHECK(strcmp(frame(HEIGHT * 2), "take, edges 3x3, arguments 2x1, candidates, arguments 1x2, apply, ") == 0);
+    CHECK(strcmp(frame(HEIGHT * 2, false), "take, edges 3x3, arguments 2x1, candidates, arguments 1x2, apply, ") == 0);
     CHECK(g_edges->format == DXGI_FORMAT_R32_UINT);
     CHECK(g_thing_count > made && alive(0) == used);
 
@@ -471,12 +478,12 @@ int main() {
     for (size_t i = 1; i <= made_for_a_size; i++) {
         g_fail_at = i;
         const size_t before = g_thing_count;
-        CHECK(strcmp(frame(HEIGHT), "failed") == 0);
+        CHECK(strcmp(frame(HEIGHT, false), "failed") == 0);
         CHECK(alive(0) == used - sized);
         const size_t after = g_thing_count;
-        CHECK(strcmp(frame(HEIGHT), "failed") == 0 && g_thing_count == after && after - before == i - 1);
+        CHECK(strcmp(frame(HEIGHT, false), "failed") == 0 && g_thing_count == after && after - before == i - 1);
         g_fail_at = 0;
-        CHECK(strcmp(frame(HEIGHT * 2), "failed") != 0 && alive(0) == used);
+        CHECK(strcmp(frame(HEIGHT * 2, false), "failed") != 0 && alive(0) == used);
         failures_seen++;
     }
     CHECK(failures_seen > 10);

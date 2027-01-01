@@ -36,6 +36,13 @@ typedef struct {
     uint32_t lamp_least_percent; ///< And at least, on bright ground.
     uint32_t lamp_reach_percent; ///< How far they reach; 100: as in the game.
     uint32_t bloom_limit_percent; ///< The brightest light the bloom is given.
+    uint32_t hdr_white_nits; ///< How bright white is on an HDR monitor; 0: as the system shows other programs'.
+    uint32_t hdr_peak_nits; ///< The brightest the monitor is given; 0: what it says it can.
+    uint32_t hdr_highlights_percent; ///< How far light past white goes there; 0: not at all.
+    uint32_t hdr_expand_percent; ///< How bright the world's white is there, of the interface's; 100: as bright.
+    uint32_t hdr_expand_from_percent; ///< How bright a color must be to be shown brighter for that, of white.
+    uint32_t hdr_detail_percent; ///< How much of the shading that is cut off at white is shown there.
+    bool hdr; ///< Show light past white on an HDR monitor.
     bool debug_tune; ///< Read other values for the light from wsmod\lighting_tune.txt while the game runs.
 } WSModLightingOptions;
 
@@ -45,6 +52,10 @@ typedef struct {
     float bloom_limit; ///< The brightest light the bloom is given, 1 to 4.
     float sky_brightness; ///< What a sky as bright as white is multiplied by at this hour: 1 at night.
     float keep_hue; ///< How much of its hue a color past white keeps, 0 to 1.
+    float highlights; ///< 1: the picture keeps how bright light past white is; 0: it is cut off at white.
+    float expand; ///< How many times as bright white is shown: 1 without HDR.
+    float expand_from; ///< What is darker than this stays as it is.
+    float detail; ///< How much of the shading past white is shown, 0 to 1.
 } WSModLightingConstants;
 
 /// The comment written above the [lighting] line in a new settings.ini.
@@ -55,8 +66,17 @@ typedef struct {
     "# brighter than white is kept, so that bright things glow and hold some of their color.\n" \
     "# It uses more video memory and a little more of the graphics card's time.\n"
 
-/// The text of the [lighting] section for a new settings.ini: only `enabled`. How the light looks is not a setting.
-#define WSMOD_LIGHTING_DEFAULT_SETTINGS ""
+/// The text of the [lighting] section for a new settings.ini. How the light looks is not a setting, but for HDR.
+#define WSMOD_LIGHTING_DEFAULT_SETTINGS \
+    "# yes = on an HDR monitor, show the sun, glints, and lit screens far brighter than white, white clouds and other\n" \
+    "# bright things somewhat brighter, and everything in finer steps. The darker tones, strong colors, and the\n" \
+    "# interface stay as bright as they are. Turn HDR on in the system first, and play in a window or borderless: the\n" \
+    "# game's exclusive full screen cannot show it. Experimental.\n" \
+    "hdr = no\n" \
+    "# How bright white is then, in nits (80 to 1000). auto = as bright as the system shows other programs' white.\n" \
+    "hdr_white_nits = auto\n" \
+    "# The brightest the monitor is given, in nits (100 to 10000). auto = what it says it can show, 1000 at most.\n" \
+    "hdr_peak_nits = auto\n"
 
 /// The section of diagnostics.ini: the debugging key.
 #define WSMOD_LIGHTING_DIAGNOSTICS_SETTINGS \
@@ -108,8 +128,9 @@ void wsmod_lighting_options_say(const WSModLightingOptions* options, char* text,
 /// @param options   The settings.
 /// @param original  Give the game's own picture instead: light, bloom, and colors cut off at white, whatever is set.
 /// @param day       How much of a day it is, 0 to 1: a night's sky stays as bright as it is.
+/// @param hdr       Keep how bright light past white is, for an HDR monitor; not with `original`.
 /// @return The constants.
 [[nodiscard]] WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, bool original,
-                                                              float day);
+                                                              float day, bool hdr);
 
 #endif

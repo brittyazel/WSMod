@@ -1,6 +1,9 @@
 // lighting.hlsl - the lighting feature's shaders: the game's last color pass (WorldPS) and the first step of its bloom
 // (Downsample1_2PS#1) again, and the sky's
 //
+// In HDR the picture's bright colors are raised, and past white it is the same color times how bright the light was
+// (past_white): hdr.hlsl makes light of that for the monitor.
+//
 // The light target is 16-bit float here, so what it holds can be brighter than 1. WorldPS works out the final picture
 // from it: these do what the game's two variants do, and leave colors past white some of their hue. The result is
 // still cut off at 1 as an 8-bit target did, since the picture goes into one of the light targets too and later passes
@@ -12,6 +15,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "../../platform/game/shading.h"
+#include "hdr_sizes.h"
 
 // the light, the bloom, and (one variant) the color-grading table, in the game's slots
 Texture2D<float4> light_texture : register(t0);
@@ -38,6 +42,10 @@ cbuffer settings : register(b12) {
     float bloom_limit; // the brightest light the bloom is given, 1 to 4
     float sky_brightness; // what a sky as bright as white is multiplied by at this hour: 1 at night
     float keep_hue; // how much of its hue a color past white keeps, 0 to 1
+    float highlights; // 1: the picture keeps how bright light past white is, for HDR; 0: it is cut off at white
+    float expand; // how many times as bright white is shown in HDR: 1 is as without it
+    float expand_from; // what is darker than this stays as it is, in the picture's steps (white is 1)
+    float detail; // how much of the shading past white is shown in HDR, 0 to 1
 };
 
 // a color past white keeps some of its hue up to the first brightness, and has none of it left at the second
@@ -114,6 +122,29 @@ float4 finish(float3 color, float alpha) {
     return saturate(float4(pow(abs(color), gamma_power), alpha));
 }
 
+// how much brighter a pixel is shown in HDR
+//
+// A day's sky is white to a quarter past it all over. Cut off at white it is one flat color; `detail` is how much of
+// what was cut off is given back, each channel its own, which is the shading of clouds. Without that it begins slowly, and
+// only from twice white on is the light as bright as it was.
+//
+// @param graded   The graded color, not cut off.
+// @param within   The same brought back to white.
+// @param picture  The pixel without HDR.
+// @return What the picture's channels are multiplied by: always 1 without HDR.
+float3 past_white(float3 graded, float3 within, float3 picture) {
+    const float shown = min(pow(max(brightest(graded), 1), gamma_power), WSMOD_HDR_MOST);
+    const float slowly = lerp(1, shown, smoothstep(1, WSMOD_HDR_FULL, shown));
+    const float3 cut_off = clamp(pow(max(graded, 0.0001) / max(within, 0.0001), gamma_power), 1, WSMOD_HDR_MOST);
+    // not of what is far brighter, which goes to white: the sun was a dull yellow in its own color
+    const float3 past = lerp(slowly, cut_off, detail * (1 - smoothstep(WSMOD_HDR_DETAIL_TO, WSMOD_HDR_FULL, shown)));
+    // below white too, if that is asked for: the brighter a color is the more, up to expand_from not at all. By the
+    // eye, not its brightest channel: orange ground has all of the red white has, and went as far up as white clouds
+    const float below = pow(dot(pow(picture, 2.2), float3(0.2126, 0.7152, 0.0722)), 1 / 2.2);
+    const float light = lerp(1, expand, smoothstep(expand_from, 1, below));
+    return lerp(1, past * pow(light, 1 / 2.2), highlights);
+}
+
 // Downsample1_2PS#1, the bloom's first step: the light at half size, its color up to 1 and what it is times that in
 // the alpha. The game's keeps light up to 4; this up to bloom_limit (at 1 it gives what an 8-bit light target gave).
 //
@@ -154,7 +185,10 @@ float4 sky_ps(float4 position : SV_Position, float4 color : COLOR) : SV_Target {
 // @return The pixel.
 float4 world_ps(Input input) : SV_Target {
     const float4 light = light_texture.Sample(light_sampler, input.uv);
-    return finish(within_white(grade(light.rgb, input.uv)), light.a);
+    const float3 graded = grade(light.rgb, input.uv);
+    const float3 within = within_white(graded);
+    const float4 shown = finish(within, light.a);
+    return float4(shown.rgb * past_white(graded, within, shown.rgb), shown.a);
 }
 
 // WorldPS#1, with a grading table
@@ -163,5 +197,8 @@ float4 world_ps(Input input) : SV_Target {
 // @return The pixel.
 float4 world_graded_ps(Input input) : SV_Target {
     const float4 light = light_texture.Sample(light_sampler, input.uv);
-    return finish(look_up(within_white(grade(light.rgb, input.uv))), light.a);
+    const float3 graded = grade(light.rgb, input.uv);
+    const float3 within = within_white(graded);
+    const float4 shown = finish(look_up(within), light.a);
+    return float4(shown.rgb * past_white(graded, within, shown.rgb), shown.a);
 }

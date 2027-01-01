@@ -30,6 +30,12 @@
 extern const GUID WSMOD_IID_ID3D11_DEVICE_CONTEXT1;
 /// IID_ID3D11Texture2D, written out the same way.
 extern const GUID WSMOD_IID_ID3D11_TEXTURE2D;
+/// IID_IDXGISwapChain4.
+extern const GUID WSMOD_IID_DXGI_SWAP_CHAIN4;
+/// IID_IDXGIFactory1.
+extern const GUID WSMOD_IID_DXGI_FACTORY1;
+/// IID_IDXGIOutput6.
+extern const GUID WSMOD_IID_DXGI_OUTPUT6;
 /// IID_IDXGIDevice.
 extern const GUID WSMOD_IID_DXGI_DEVICE;
 

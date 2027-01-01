@@ -54,7 +54,7 @@ static const uint8_t SKY_CHECKSUMS[SKY_SHADERS][WSMOD_DXBC_CHECKSUM_SIZE] = {
 /// shaders use (they use 0 to 3 and 13). In 13 it was the color DefaultPS clears a picture to: portraits were lit on
 /// top of it and came out white.
 static constexpr UINT SETTINGS_SLOT = 12;
-static_assert(sizeof(WSModLightingConstants) == 16, "lighting.hlsl's `settings` is four floats");
+static_assert(sizeof(WSModLightingConstants) == 32, "lighting.hlsl's `settings` is two rows of four floats");
 
 static ID3D11PixelShader* g_shaders[WSMOD_PASSES]; ///< Ours; nullptr: could not be made.
 static WSModLightingConstants g_constants; ///< What g_settings holds.
@@ -97,8 +97,8 @@ static ID3D11Buffer* make_constants(ID3D11Device* device, const WSModLightingCon
 
 /// Without the constants no shader is made: they would read a limit of 0 and leave everything black.
 void wsmod_game_passes_device_made(ID3D11Device* device, const WSModLightingOptions* options) {
-    g_constants = wsmod_lighting_constants(options, false, 0.0f);
-    const WSModLightingConstants original = wsmod_lighting_constants(options, true, 0.0f);
+    g_constants = wsmod_lighting_constants(options, false, 0.0f, false);
+    const WSModLightingConstants original = wsmod_lighting_constants(options, true, 0.0f, false);
     g_settings = make_constants(device, &g_constants);
     g_original = make_constants(device, &original);
     if (!g_settings || !g_original) {
@@ -116,8 +116,9 @@ void wsmod_game_passes_device_made(ID3D11Device* device, const WSModLightingOpti
 }
 
 /// Written only when they are others than before.
-void wsmod_game_passes_set(ID3D11DeviceContext* context, const WSModLightingOptions* options, const float day) {
-    const WSModLightingConstants constants = wsmod_lighting_constants(options, false, day);
+void wsmod_game_passes_set(ID3D11DeviceContext* context, const WSModLightingOptions* options, const float day,
+                           const bool hdr) {
+    const WSModLightingConstants constants = wsmod_lighting_constants(options, false, day, hdr);
     if (!g_settings || memcmp(&constants, &g_constants, sizeof constants) == 0) {
         return;
     }
@@ -161,7 +162,14 @@ ID3D11PixelShader* wsmod_game_passes_shader(ID3D11DeviceContext* context, const 
     ID3D11DeviceContext_PSSetConstantBuffers(context, SETTINGS_SLOT, 1, &settings);
     if (!g_said_drawn[pass]) {
         g_said_drawn[pass] = true;
-        wsmod_log("lighting: drawing our copy of %s", SHADERS[pass].name);
+        ID3D11RenderTargetView* target = nullptr;
+        D3D11_TEXTURE2D_DESC into = {};
+        ID3D11DeviceContext_OMGetRenderTargets(context, 1, &target, nullptr);
+        ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)target, &into);
+        wsmod_log("lighting: drawing our copy of %s into %ux%u, format %u", SHADERS[pass].name, into.Width, into.Height,
+                  (unsigned)into.Format);
+        WSMOD_RELEASE(texture);
+        WSMOD_RELEASE(target);
     }
     return g_shaders[pass];
 }

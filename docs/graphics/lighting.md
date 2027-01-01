@@ -93,6 +93,37 @@ did by themselves, so they are drawn with shaders of ours (`game_passes`, `light
 These two are drawn with our shaders even with the off switch: they then cut everything off at white, which is the
 game's own picture. If a picture cannot be made in 16-bit float, it is made as the game asked.
 
+## HDR
+
+With `hdr = yes` the finished frame can go past white too (`hdr_output`):
+
+- **The last color pass** gives back what it cuts off at white, each channel its own: a day's sky is up to a quarter past
+  white all over, and that is the shading of its clouds. What is far brighter goes to white and gets its brightness alone:
+  in its own color the sun was a dull yellow.
+- **Bright colors below white are raised too**, white to 1.6 times its light, those up to 60% of white not at all:
+  with only what is past white shown brighter (often under 1% of the screen), HDR could not be told from without in the
+  game. It goes by how bright a color is to the eye: by its brightest channel, orange ground was raised as white clouds
+  are, and looked blown out. The interface is drawn after this and keeps its brightness.
+- **The game draws into a picture of ours**, 16-bit float, put into the renderer's object for the window in place of the
+  swap chain's buffer (`game/window_layout`) just before the game would take that one (`FUN_14029dec0`). The interface is
+  blended onto it as ever.
+- **Before a frame is shown** `hdr.hlsl` draws that picture into the swap chain, which has 10 bits a color: as light in
+  HDR10, past white held below the monitor's brightest (the first 45% of the way there is left alone, so that
+  clouds keep their shading), or, if the monitor is not in HDR, as it is. The monitor is
+  looked at once a second (`hdr_display`), so HDR can be turned on and off, and the window moved, while the game runs.
+- **Steps become light** the way the system does it for programs without HDR, so that the picture looks the same: by the
+  power 2.2 under Wine, whose desktops do so, and by sRGB's curve on Windows. White is as bright as Windows' own, or 203
+  nits where the system does not say (`hdr_look`).
+- **When the game copies its frame** (`FUN_1402ad410`, for a screenshot) it is given one in 8 bits.
+
+`cmaa2` is told that the picture goes past white (`game/picture_range`), and smooths it folded into its 8 bits
+([cmaa2.md](cmaa2.md)).
+
+With `debug_tune` the values can be changed in `lighting_tune.txt` while the game runs (`hdr_expand_percent` and the
+others in `options.c`), the log says every five seconds how much of the picture is past white, and an empty file
+`wsmod\hdr_capture` has the picture written into `wsmod\hdr_picture.raw` once: width and height, then four 16-bit floats
+a pixel. Both wait for the graphics card, which is a short hitch.
+
 ## What stays the game's
 
 - The character screen, and characters in windows. The character screen is lit by strong colored lamps close by, which
@@ -125,6 +156,8 @@ told from the noise (2026-12-28, Wine and DXVK, Radeon RX 7900 XT). The graphics
 | `sky_suns` | the suns, and which skies are painted |
 | `light_targets` | the pictures in 16-bit float |
 | `game_passes`, `lighting.hlsl` | the game's passes with our shaders |
+| `hdr_output`, `hdr.hlsl` | the finished frame in HDR |
+| `hdr_display`, `hdr_look` | the monitor, and how bright frames are shown on it |
 | `options`, `tune_file` | the values, and reading others while the game runs |
 
 ## Tests

@@ -26,13 +26,14 @@ void wsmod_cmaa2_passes_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 /// @param picture  The picture.
 /// @param width    Its width, in pixels.
 /// @param height   Its height.
+/// @param past_white  Whether it goes past white (game/picture_range).
 /// @return False if something could not be made (logged once).
 [[nodiscard]] bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* context, ID3D11ShaderResourceView* picture,
-                                               UINT width, UINT height);
+                                               UINT width, UINT height, bool past_white);
 
 /// Call after that to get at it.
 ///
-/// @return The smoothed picture; its alpha says nothing.
+/// @return The smoothed picture, folded into 0 to 1 if it goes past white; its alpha says nothing.
 [[nodiscard]] ID3D11ShaderResourceView* wsmod_cmaa2_passes_result();
 
 /// Call after wsmod_cmaa2_passes_work_out, before a draw of the game's that covers its target pixel for pixel with the

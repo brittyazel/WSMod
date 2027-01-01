@@ -7,6 +7,7 @@
 
 #include "game_lights.h"
 #include "game_passes.h"
+#include "hdr_output.h"
 #include "light_targets.h"
 #include "options.h"
 #include "tune_file.h"
@@ -15,6 +16,7 @@
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/files.h"
 #include "../../platform/game/sky_things.h"
+#include "../../platform/game/picture_range.h"
 #include "../../platform/game/world.h"
 #include "../../platform/log.h"
 
@@ -28,11 +30,14 @@
 #define OFF_SWITCH_PATH "wsmod\\lighting_off"
 // while this one is there rooms glow as in the game
 #define ROOM_GLOW_SWITCH_PATH "wsmod\\lighting_room_glow_off"
+// while this one is there frames are shown without HDR
+#define HDR_SWITCH_PATH "wsmod\\lighting_hdr_off"
 
 static WSModLightingOptions g_options; // from the settings
 static WSModLightingOptions g_in_use; // the same, or as debug_tune's file has them
 static WSModFileSwitch g_off_switch;
 static WSModFileSwitch g_room_glow_switch; // the glow in rooms alone
+static WSModFileSwitch g_hdr_switch; // HDR alone
 static bool g_in_world; // the player's character is in the world: not the login or the character screen
 
 /// Whether the light is ours: in the world, without the off switch's file.
@@ -83,7 +88,9 @@ static void frame_lit(ID3D11DeviceContext* context) {
         set_lights();
     }
     wsmod_world_skies_frame_end();
-    wsmod_game_passes_set(context, &g_in_use, wsmod_game_lights_day());
+    const bool hdr = wsmod_hdr_output_on();
+    wsmod_picture_range_set(hdr && !g_off_switch.on);
+    wsmod_game_passes_set(context, &g_in_use, wsmod_game_lights_day(), hdr);
 }
 
 /// When the game makes a pixel shader.
@@ -124,9 +131,12 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
 /// When the game makes its device.
 ///
 /// @param device     The game's device.
-/// @param immediate  Not used.
-static void device_made(ID3D11Device* device, [[maybe_unused]] ID3D11DeviceContext* immediate) {
+/// @param immediate  Its immediate context.
+static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     wsmod_game_passes_device_made(device, &g_in_use);
+    if (g_options.hdr) {
+        wsmod_hdr_output_device_made(device, immediate);
+    }
 }
 
 /// When the game makes another device in place of the first: nothing is drawn with our shaders after this, so the
@@ -134,15 +144,21 @@ static void device_made(ID3D11Device* device, [[maybe_unused]] ID3D11DeviceConte
 /// which only our shaders cut off, and the off switch's file is not looked for any more.)
 static void device_lost() {
     wsmod_light_targets_stop();
+    wsmod_hdr_output_device_lost();
     wsmod_game_lights_set(nullptr);
     wsmod_world_skies_set(nullptr);
 }
 
-/// Once a frame: what is known of the skies' models is for as long as they are there.
+/// Once a frame: what is known of the skies' models is for as long as they are there; and the frame is shown in HDR.
 ///
-/// @param swap_chain  Not used.
-static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
+/// @param swap_chain  The swap chain shown.
+static void before_present(IDXGISwapChain* swap_chain) {
     wsmod_sky_things_age();
+    if (g_options.hdr) {
+        (void)wsmod_file_switch_follow(&g_hdr_switch, GetTickCount64(),
+                                       "lighting: HDR off (" HDR_SWITCH_PATH " is there)", "lighting: HDR back on");
+        wsmod_hdr_output_show(swap_chain, &g_in_use, g_hdr_switch.on);
+    }
 }
 
 static const WSModD3D11Listener LISTENER = {
@@ -172,6 +188,10 @@ static void apply(const WSModIniSection* settings) {
     g_in_use = g_options;
     if (!wsmod_d3d11_listen("lighting", &LISTENER) || !wsmod_light_targets_install()) {
         return;
+    }
+    if (g_options.hdr) {
+        (void)wsmod_file_switch_init(&g_hdr_switch, HDR_SWITCH_PATH); // else: never there
+        (void)wsmod_hdr_output_install(); // else: logged, and frames are shown as the game does
     }
     const bool skies_known = wsmod_world_skies_install(); // the lights go by the day in them
     if (skies_known) {

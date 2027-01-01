@@ -45,7 +45,8 @@ void wsmod_game_passes_device_made(ID3D11Device* device, const WSModLightingOpti
 /// @param context  The game's immediate context.
 /// @param options  The settings.
 /// @param day      How much of a day it is, 0 to 1.
-void wsmod_game_passes_set(ID3D11DeviceContext* context, const WSModLightingOptions* options, float day);
+/// @param hdr      Have the picture keep how bright light past white is, as it is shown in HDR.
+void wsmod_game_passes_set(ID3D11DeviceContext* context, const WSModLightingOptions* options, float day, bool hdr);
 
 /// Call before a draw to learn which of the passes it is.
 ///

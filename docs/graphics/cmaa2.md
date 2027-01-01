@@ -55,6 +55,11 @@ the world's depth are noted once the world is lit and its haze laid (`game/rende
 **The player's character goes along with the camera**, so by that rule it would be looked for in the wrong place. The
 same place on the screen is compared too, and the one that is more alike is taken.
 
+**Past white.** With `lighting` the game's picture is 16-bit float, and in HDR it goes past white, which the copy's 8 bits
+do not. There it is folded into 0 to 1 for the copy, about as a monitor shows it, and unfolded in the draw. Before that the
+part past white was added to the result as it was, and the sun's edge was as jagged as without any smoothing. What lies
+between the copy's 256 steps is added again in any case, so a pixel without an edge is exactly as the game drew it.
+
 **No ghosts.** What is taken from the last frame is held to the colors of the 3 by 3 pixels around, so that what is not
 there any more is not kept.
 
